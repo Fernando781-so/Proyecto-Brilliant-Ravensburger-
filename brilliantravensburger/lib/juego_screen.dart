@@ -1144,20 +1144,27 @@ class _JuegoScreenState extends State<JuegoScreen>
         ? 'No hay casillas válidas para el número $numeroColocar. Puedes saltar el turno.'
         : 'Coloca $numeroColocar en una casilla iluminada junto al ancla $numeroAncla. Toca una casilla para ver su regla.';
 
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
     return Container(
       key: const ValueKey('placement-guide'),
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.amber.shade50,
-        border: Border.all(color: Colors.amber.shade300),
+        color: esOscuro ? const Color(0xFF4A3210) : Colors.amber.shade50,
+        border: Border.all(
+          color: esOscuro ? Colors.amber.shade300 : Colors.amber.shade400,
+        ),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         message,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: esOscuro ? Colors.amber.shade100 : Colors.black87,
+        ),
       ),
     );
   }

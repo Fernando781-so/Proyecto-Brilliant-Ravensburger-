@@ -896,26 +896,55 @@ class _InicioScreenState extends State<InicioScreen> {
   }
 
   Widget _buildSelectorTablero() {
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
     return Column(
       children: [
-        const SizedBox(height: 16),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            children: [
-              Icon(Icons.dashboard_outlined, size: 40, color: Colors.blue),
-              SizedBox(height: 8),
-              Text(
-                'Elige un tablero',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Card(
+            margin: EdgeInsets.zero,
+            elevation: 2,
+            color: esOscuro
+                ? const Color(0xEB1E242B)
+                : Colors.white.withValues(alpha: 0.94),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Column(
+                children: [
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.dashboard_outlined,
+                        size: 24,
+                        color: Colors.blue,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Elige un tablero',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Revisa cómo se ve cada tablero. Desliza hacia abajo para ver las cuatro opciones.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: esOscuro ? Colors.white70 : Colors.black54,
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(height: 6),
-              Text(
-                'Revisa cómo se ve cada tablero. Desliza hacia abajo para ver las cuatro opciones.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.black54),
-              ),
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 8),

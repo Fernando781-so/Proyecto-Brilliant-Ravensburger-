@@ -330,39 +330,44 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   },
           ),
           const SizedBox(height: 10),
-          SwitchListTile(
-            key: const ValueKey('ranked-mode-switch'),
-            dense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                color: _isRanked ? bordeRankedActivo : bordeInactivo,
-                width: _isRanked ? 2 : 1,
+          Material(
+            color: _isRanked ? fondoRankedActivo : fondoTarjetaBase,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              key: const ValueKey('ranked-mode-switch'),
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: _isRanked ? bordeRankedActivo : bordeInactivo,
+                  width: _isRanked ? 2 : 1,
+                ),
               ),
+              tileColor: _isRanked ? fondoRankedActivo : fondoTarjetaBase,
+              secondary: Icon(
+                _isRanked ? Icons.emoji_events : Icons.sports_esports_outlined,
+                color: _isRanked ? iconoRankedActivo : Colors.blueGrey,
+              ),
+              title: Text(
+                _isRanked ? 'Modo Clasificatoria (Ranked)' : 'Modo Casual',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                _isRanked
+                    ? 'Compite por rangos: ganas o pierdes puntos según tu posición y el nivel de tus rivales.'
+                    : 'Partida amistosa sin cambios en puntos de clasificatoria.',
+                style: const TextStyle(fontSize: 12),
+              ),
+              value: _isRanked,
+              onChanged: _loading
+                  ? null
+                  : (value) {
+                      unawaited(AudioService.instance.reproducirSelect());
+                      setState(() => _isRanked = value);
+                    },
             ),
-            tileColor: _isRanked ? fondoRankedActivo : fondoTarjetaBase,
-            secondary: Icon(
-              _isRanked ? Icons.emoji_events : Icons.sports_esports_outlined,
-              color: _isRanked ? iconoRankedActivo : Colors.blueGrey,
-            ),
-            title: Text(
-              _isRanked ? 'Modo Clasificatoria (Ranked)' : 'Modo Casual',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Text(
-              _isRanked
-                  ? 'Compite por rangos: ganas o pierdes puntos según tu posición y el nivel de tus rivales.'
-                  : 'Partida amistosa sin cambios en puntos de clasificatoria.',
-              style: const TextStyle(fontSize: 12),
-            ),
-            value: _isRanked,
-            onChanged: _loading
-                ? null
-                : (value) {
-                    unawaited(AudioService.instance.reproducirSelect());
-                    setState(() => _isRanked = value);
-                  },
           ),
           const SizedBox(height: 6),
           Align(
@@ -386,39 +391,44 @@ class _LobbyScreenState extends State<LobbyScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          SwitchListTile(
-            key: const ValueKey('time-trial-mode-switch'),
-            dense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                color: _timeTrial ? bordeContraRelojActivo : bordeInactivo,
-                width: _timeTrial ? 2 : 1,
+          Material(
+            color: _timeTrial ? fondoContraRelojActivo : fondoTarjetaBase,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              key: const ValueKey('time-trial-mode-switch'),
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: _timeTrial ? bordeContraRelojActivo : bordeInactivo,
+                  width: _timeTrial ? 2 : 1,
+                ),
               ),
+              tileColor: _timeTrial ? fondoContraRelojActivo : fondoTarjetaBase,
+              secondary: Icon(
+                _timeTrial ? Icons.timer : Icons.timer_off_outlined,
+                color: _timeTrial ? iconoContraRelojActivo : Colors.blueGrey,
+              ),
+              title: const Text(
+                'Contra reloj',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                _timeTrial
+                    ? '5 min para números iniciales y 2 min por turno.'
+                    : 'Sin límite de tiempo por turno.',
+                style: const TextStyle(fontSize: 12),
+              ),
+              value: _timeTrial,
+              onChanged: _loading
+                  ? null
+                  : (value) {
+                      unawaited(AudioService.instance.reproducirSelect());
+                      setState(() => _timeTrial = value);
+                    },
             ),
-            tileColor: _timeTrial ? fondoContraRelojActivo : fondoTarjetaBase,
-            secondary: Icon(
-              _timeTrial ? Icons.timer : Icons.timer_off_outlined,
-              color: _timeTrial ? iconoContraRelojActivo : Colors.blueGrey,
-            ),
-            title: const Text(
-              'Contra reloj',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Text(
-              _timeTrial
-                  ? '5 min para números iniciales y 2 min por turno.'
-                  : 'Sin límite de tiempo por turno.',
-              style: const TextStyle(fontSize: 12),
-            ),
-            value: _timeTrial,
-            onChanged: _loading
-                ? null
-                : (value) {
-                    unawaited(AudioService.instance.reproducirSelect());
-                    setState(() => _timeTrial = value);
-                  },
           ),
           const SizedBox(height: 6),
           Align(
