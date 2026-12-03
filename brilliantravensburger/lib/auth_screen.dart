@@ -949,15 +949,8 @@ class _AuthScreenState extends State<AuthScreen> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         key: const ValueKey('game-modes-info-button'),
-                        style: esSinConexion ? disabledOutlinedStyle : null,
-                        onPressed: esSinConexion
-                            ? null
-                            : () => mostrarReglasModosJuego(context),
-                        icon: Icon(
-                          esSinConexion
-                              ? Icons.lock_outline
-                              : Icons.menu_book_outlined,
-                        ),
+                        onPressed: () => mostrarReglasModosJuego(context),
+                        icon: const Icon(Icons.menu_book_outlined),
                         label: const Text('Reglas y modos de juego'),
                       ),
                     ),

@@ -206,7 +206,7 @@ void main() {
       );
       expect(playButton.onPressed, isNotNull);
 
-      // Botones bloqueados en modo sin conexión
+      // Botones online bloqueados en modo sin conexión
       final createRoomButton = tester.widget<OutlinedButton>(
         find.byKey(const ValueKey('panel-create-room-button')),
       );
@@ -218,7 +218,26 @@ void main() {
       );
       expect(createRoomButton.onPressed, isNull);
       expect(joinRoomButton.onPressed, isNull);
-      expect(rulesButton.onPressed, isNull);
+      // Reglas y modos de juego habilitado en modo sin conexión
+      expect(rulesButton.onPressed, isNotNull);
+
+      // Abrir y cerrar reglas en modo sin conexión
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('game-modes-info-button')),
+      );
+      await tester.tap(find.byKey(const ValueKey('game-modes-info-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('game-modes-info-dialog')),
+        findsOneWidget,
+      );
+      expect(find.text('Reglas básicas'), findsOneWidget);
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('game-modes-info-dialog')),
+        findsNothing,
+      );
 
       // No muestra opciones de cuenta online y sí muestra "Salir"
       expect(find.text('Borrar mi cuenta'), findsNothing);
