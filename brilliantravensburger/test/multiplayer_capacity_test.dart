@@ -1404,5 +1404,32 @@ void main() {
         expect(find.text('1020 pts'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'avisa inmediatamente al intentar unirse sin código de sala sin esperar conexión',
+      (tester) async {
+        final service = _FakeLobbyMultiplayerService();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LobbyScreen(
+              token: 'token',
+              username: 'Jugador',
+              joinMode: true,
+              service: service,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Unirme a una sala'));
+        await tester.pump();
+
+        expect(service.joinCalls, 0);
+        expect(
+          find.text('Ingresa el código de la sala antes de unirte.'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

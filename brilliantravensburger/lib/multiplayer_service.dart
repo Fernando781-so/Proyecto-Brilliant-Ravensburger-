@@ -497,7 +497,7 @@ class MultiplayerService extends ChangeNotifier {
     ).replace(path: '', query: null, fragment: null);
     socket_io.cache.clear();
     final socket = socket_io.io(uri.toString(), <String, dynamic>{
-      'transports': ['websocket'],
+      'transports': ['websocket', 'polling'],
       'autoConnect': false,
       'reconnection': true,
       'forceNew': true,
@@ -538,7 +538,12 @@ class MultiplayerService extends ChangeNotifier {
     socket.connect();
 
     try {
-      await connected.future.timeout(const Duration(seconds: 12));
+      await connected.future.timeout(
+        const Duration(seconds: 35),
+        onTimeout: () => throw Exception(
+          'El servidor tardó demasiado en responder. Inténtalo de nuevo en unos segundos.',
+        ),
+      );
       return service;
     } catch (_) {
       service.dispose();
@@ -619,7 +624,12 @@ class MultiplayerService extends ChangeNotifier {
         }
       },
     );
-    return completer.future.timeout(const Duration(seconds: 12));
+    return completer.future.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () => throw Exception(
+        'El servidor tardó demasiado en responder. Inténtalo de nuevo.',
+      ),
+    );
   }
 
   Future<void> createRoom({

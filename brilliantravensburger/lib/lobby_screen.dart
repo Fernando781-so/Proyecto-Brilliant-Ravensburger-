@@ -101,9 +101,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
         _service = null;
       }
       if (mounted) {
-        setState(
-          () => _error = error.toString().replaceFirst('Exception: ', ''),
-        );
+        final raw = error.toString().replaceFirst('Exception: ', '');
+        final mensaje = error is TimeoutException || raw.contains('TimeoutException')
+            ? 'El servidor tardó demasiado en responder. Inténtalo de nuevo en unos segundos.'
+            : raw;
+        setState(() => _error = mensaje);
       }
     } finally {
       if (mounted) {
@@ -161,9 +163,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 
-  Future<void> _joinRoom() {
+  Future<void> _joinRoom() async {
     unawaited(AudioService.instance.reproducirSelect());
-    return _runRoomAction((service) => service.joinRoom(_codeController.text));
+    final code = _codeController.text.trim();
+    if (code.isEmpty) {
+      setState(() => _error = 'Ingresa el código de la sala antes de unirte.');
+      return;
+    }
+    return _runRoomAction((service) => service.joinRoom(code));
   }
 
   void _onServiceUpdate() {
@@ -943,12 +950,39 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   Widget _errorMessage(String message) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.red),
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: esOscuro
+            ? const Color(0xEB3B1515)
+            : Colors.red.shade50.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: esOscuro ? Colors.red.shade300 : Colors.red.shade400,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 18,
+            color: esOscuro ? Colors.red.shade200 : Colors.red.shade700,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: esOscuro ? Colors.red.shade100 : Colors.red.shade900,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
