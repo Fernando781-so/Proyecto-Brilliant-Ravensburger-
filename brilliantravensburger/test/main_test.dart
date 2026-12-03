@@ -179,4 +179,78 @@ void main() {
     expect(find.text('Cantidad de jugadores'), findsNothing);
     expect(find.text('Crear sala'), findsNothing);
   });
+
+  testWidgets(
+    'modo sin conexión abre el panel bloqueando botones online y permite jugar y salir al inicio',
+    (tester) async {
+      app.main();
+      await tester.pumpAndSettle();
+
+      final offlineEntryButton = find.byKey(
+        const ValueKey('welcome-offline-button'),
+      );
+      expect(offlineEntryButton, findsOneWidget);
+
+      await tester.ensureVisible(offlineEntryButton);
+      await tester.tap(offlineEntryButton);
+      await tester.pumpAndSettle();
+
+      // Panel de Jugador en modo sin conexión
+      expect(find.text('Panel de Jugador'), findsOneWidget);
+      expect(find.text('Modo sin conexión'), findsOneWidget);
+
+      // Opciones disponibles: botón de ajustes y Jugar sin conexión
+      expect(find.byKey(const ValueKey('audio-settings-button')), findsOneWidget);
+      final playButton = tester.widget<ElevatedButton>(
+        find.byKey(const ValueKey('panel-offline-play-button')),
+      );
+      expect(playButton.onPressed, isNotNull);
+
+      // Botones bloqueados en modo sin conexión
+      final createRoomButton = tester.widget<OutlinedButton>(
+        find.byKey(const ValueKey('panel-create-room-button')),
+      );
+      final joinRoomButton = tester.widget<OutlinedButton>(
+        find.byKey(const ValueKey('panel-join-room-button')),
+      );
+      final rulesButton = tester.widget<OutlinedButton>(
+        find.byKey(const ValueKey('game-modes-info-button')),
+      );
+      expect(createRoomButton.onPressed, isNull);
+      expect(joinRoomButton.onPressed, isNull);
+      expect(rulesButton.onPressed, isNull);
+
+      // No muestra opciones de cuenta online y sí muestra "Salir"
+      expect(find.text('Borrar mi cuenta'), findsNothing);
+      expect(find.text('Cerrar sesión'), findsNothing);
+      final exitFinder = find.byKey(const ValueKey('offline-exit-button'));
+      expect(exitFinder, findsOneWidget);
+
+      // Opciones funciona en modo sin conexión
+      await tester.tap(find.byKey(const ValueKey('audio-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Color del fondo'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('close-audio-settings-button')));
+      await tester.pumpAndSettle();
+
+      // Jugar sin conexión abre el selector de tablero individual
+      await tester.tap(find.byKey(const ValueKey('panel-offline-play-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Elige un tablero'), findsOneWidget);
+
+      // Volver al panel y presionar "Salir" regresa al inicio de la app
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(exitFinder);
+      await tester.tap(exitFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('BRILLIANT'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('welcome-offline-button')),
+        findsOneWidget,
+      );
+      expect(AudioService.instance.pistaMusicaActual, isNull);
+    },
+  );
 }

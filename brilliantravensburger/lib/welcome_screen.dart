@@ -42,6 +42,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
+  Future<void> _abrirModoSinConexion() async {
+    unawaited(AudioService.instance.reproducirSelect());
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const AuthScreen(offlineMode: true),
+      ),
+    );
+    if (mounted) {
+      unawaited(AudioService.instance.detenerMusica());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final esOscuro = Theme.of(context).brightness == Brightness.dark;
@@ -171,6 +183,30 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           icon: const Icon(Icons.person_add_alt_1),
                           label: const Text(
                             'Crear Cuenta',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: ElevatedButton.icon(
+                          key: const ValueKey('welcome-offline-button'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green.shade700,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: _abrirModoSinConexion,
+                          icon: const Icon(Icons.wifi_off_rounded),
+                          label: const Text(
+                            'Modo sin conexión',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,

@@ -45,9 +45,14 @@ class PlayerProfile {
 }
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, this.initialLogin = true});
+  const AuthScreen({
+    super.key,
+    this.initialLogin = true,
+    this.offlineMode = false,
+  });
 
   final bool initialLogin;
+  final bool offlineMode;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -84,11 +89,15 @@ class _AuthScreenState extends State<AuthScreen> {
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_token == null) {
+      if (widget.offlineMode) {
+        unawaited(AudioService.instance.reproducirMusicaMenu());
+      } else if (_token == null) {
         unawaited(AudioService.instance.detenerMusica());
       }
     });
-    _restoreSession();
+    if (!widget.offlineMode) {
+      _restoreSession();
+    }
   }
 
   @override
@@ -735,8 +744,22 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // VISTA CUANDO EL USUARIO YA ESTÁ AUTENTICADO
-    if (_token != null) {
+    final esSinConexion = widget.offlineMode && _token == null;
+    // VISTA CUANDO EL USUARIO YA ESTÁ AUTENTICADO O EN MODO SIN CONEXIÓN
+    if (_token != null || esSinConexion) {
+      final esOscuroPanel = Theme.of(context).brightness == Brightness.dark;
+      final disabledOutlinedStyle = OutlinedButton.styleFrom(
+        disabledForegroundColor: esOscuroPanel
+            ? Colors.white54
+            : Colors.blueGrey.shade500,
+        disabledBackgroundColor: esOscuroPanel
+            ? const Color(0xCC1E242D)
+            : Colors.white.withValues(alpha: 0.72),
+        side: BorderSide(
+          color: esOscuroPanel ? Colors.white24 : Colors.blueGrey.shade300,
+          width: 1.4,
+        ),
+      );
       return Scaffold(
         appBar: AppBar(
           title: const Text('Panel de Jugador'),
@@ -754,181 +777,300 @@ class _AuthScreenState extends State<AuthScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 18,
-                        vertical: 8,
+                        vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).brightness == Brightness.dark
+                        color: esOscuroPanel
                             ? Colors.grey.shade900.withValues(alpha: 0.90)
                             : Colors.white.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: Text(
-                        'Bienvenido, $_currentUser!',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
+                      child: esSinConexion
+                          ? Column(
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.wifi_off_rounded,
+                                      color: esOscuroPanel
+                                          ? Colors.amber.shade300
+                                          : Colors.orange.shade800,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Flexible(
+                                      child: Text(
+                                        'Modo sin conexión',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Solo puedes jugar partidas individuales sin conexión.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: esOscuroPanel
+                                        ? Colors.white70
+                                        : Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              'Bienvenido, $_currentUser!',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                    ),
+                    if (!esSinConexion) ...[
+                      const SizedBox(height: 16),
+                      _buildProfileCard(context),
+                    ],
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        key: const ValueKey('panel-offline-play-button'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green.shade600,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                        onPressed: () async {
+                          unawaited(AudioService.instance.reproducirSelect());
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const InicioScreen(),
+                            ),
+                          );
+                          if (mounted) {
+                            unawaited(
+                              AudioService.instance.reproducirMusicaMenu(),
+                            );
+                            if (_token != null) {
+                              unawaited(_cargarPerfilJugador(_token!));
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text(
+                          'Jugar sin conexión',
+                          style: TextStyle(fontSize: 18),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    _buildProfileCard(context),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('panel-create-room-button'),
+                        style: esSinConexion ? disabledOutlinedStyle : null,
+                        onPressed: esSinConexion
+                            ? null
+                            : () async {
+                                unawaited(
+                                  AudioService.instance.reproducirSelect(),
+                                );
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => LobbyScreen(
+                                      token: _token!,
+                                      username: _currentUser!,
+                                    ),
+                                  ),
+                                );
+                                if (mounted) {
+                                  unawaited(
+                                    AudioService.instance
+                                        .reproducirMusicaMenu(),
+                                  );
+                                  if (_token != null) {
+                                    unawaited(_cargarPerfilJugador(_token!));
+                                  }
+                                }
+                              },
+                        icon: Icon(
+                          esSinConexion
+                              ? Icons.lock_outline
+                              : Icons.add_circle_outline,
+                        ),
+                        label: const Text('Crear sala'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('panel-join-room-button'),
+                        style: esSinConexion ? disabledOutlinedStyle : null,
+                        onPressed: esSinConexion
+                            ? null
+                            : () async {
+                                unawaited(
+                                  AudioService.instance.reproducirSelect(),
+                                );
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => LobbyScreen(
+                                      token: _token!,
+                                      username: _currentUser!,
+                                      joinMode: true,
+                                    ),
+                                  ),
+                                );
+                                if (mounted) {
+                                  unawaited(
+                                    AudioService.instance
+                                        .reproducirMusicaMenu(),
+                                  );
+                                  if (_token != null) {
+                                    unawaited(_cargarPerfilJugador(_token!));
+                                  }
+                                }
+                              },
+                        icon: Icon(
+                          esSinConexion ? Icons.lock_outline : Icons.login,
+                        ),
+                        label: const Text('Unirse a sala'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('game-modes-info-button'),
+                        style: esSinConexion ? disabledOutlinedStyle : null,
+                        onPressed: esSinConexion
+                            ? null
+                            : () => mostrarReglasModosJuego(context),
+                        icon: Icon(
+                          esSinConexion
+                              ? Icons.lock_outline
+                              : Icons.menu_book_outlined,
+                        ),
+                        label: const Text('Reglas y modos de juego'),
+                      ),
+                    ),
                     const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green.shade600,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                  ),
-                  onPressed: () async {
-                    unawaited(AudioService.instance.reproducirSelect());
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const InicioScreen()),
-                    );
-                    if (mounted) {
-                      unawaited(AudioService.instance.reproducirMusicaMenu());
-                      if (_token != null) {
-                        unawaited(_cargarPerfilJugador(_token!));
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text(
-                    'Jugar sin conexión',
-                    style: TextStyle(fontSize: 18),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    unawaited(AudioService.instance.reproducirSelect());
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => LobbyScreen(
-                          token: _token!,
-                          username: _currentUser!,
-                        ),
-                      ),
-                    );
-                    if (mounted) {
-                      unawaited(AudioService.instance.reproducirMusicaMenu());
-                      if (_token != null) {
-                        unawaited(_cargarPerfilJugador(_token!));
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.add_circle_outline),
-                  label: const Text('Crear sala'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    unawaited(AudioService.instance.reproducirSelect());
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => LobbyScreen(
-                          token: _token!,
-                          username: _currentUser!,
-                          joinMode: true,
-                        ),
-                      ),
-                    );
-                    if (mounted) {
-                      unawaited(AudioService.instance.reproducirMusicaMenu());
-                      if (_token != null) {
-                        unawaited(_cargarPerfilJugador(_token!));
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.login),
-                  label: const Text('Unirse a sala'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  key: const ValueKey('game-modes-info-button'),
-                  onPressed: () => mostrarReglasModosJuego(context),
-                  icon: const Icon(Icons.menu_book_outlined),
-                  label: const Text('Reglas y modos de juego'),
-                ),
-              ),
-              const SizedBox(height: 20),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.red.shade700,
-                  backgroundColor:
-                      Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xEB2B1818)
-                      : Colors.white.withValues(alpha: 0.94),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
-                ),
-                onPressed: () {
-                  unawaited(AudioService.instance.reproducirSelect());
-                  showDialog(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      title: const Text('¿Borrar cuenta?'),
-                      content: const Text(
-                        'Esta acción es irreversible y perderás tu progreso.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () {
-                            unawaited(AudioService.instance.reproducirBack());
-                            Navigator.pop(context);
-                          },
-                          child: const Text('Cancelar'),
-                        ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red,
-                            foregroundColor: Colors.white,
+                    if (esSinConexion)
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('offline-exit-button'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: esOscuroPanel
+                                ? Colors.red.shade300
+                                : Colors.red.shade700,
+                            backgroundColor: esOscuroPanel
+                                ? const Color(0xEB2B1818)
+                                : Colors.white.withValues(alpha: 0.94),
+                            side: BorderSide(
+                              color: esOscuroPanel
+                                  ? Colors.red.shade300
+                                  : Colors.red.shade400,
+                              width: 1.5,
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
                           onPressed: () {
-                            unawaited(AudioService.instance.reproducirSelect());
-                            Navigator.pop(context);
-                            _deleteAccount();
+                            unawaited(AudioService.instance.reproducirBack());
+                            unawaited(AudioService.instance.detenerMusica());
+                            Navigator.of(
+                              context,
+                            ).popUntil((route) => route.isFirst);
                           },
-                          child: const Text('Borrar permanentemente'),
+                          icon: const Icon(Icons.exit_to_app_rounded),
+                          label: const Text(
+                            'Salir',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
-                      ],
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.delete_forever),
-                label: const Text('Borrar mi cuenta'),
-              ),
-              const SizedBox(height: 10),
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor:
-                      Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white70
-                      : Colors.blueGrey.shade800,
+                      )
+                    else ...[
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.red.shade700,
+                          backgroundColor: esOscuroPanel
+                              ? const Color(0xEB2B1818)
+                              : Colors.white.withValues(alpha: 0.94),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
+                          ),
+                        ),
+                        onPressed: () {
+                          unawaited(AudioService.instance.reproducirSelect());
+                          showDialog(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('¿Borrar cuenta?'),
+                              content: const Text(
+                                'Esta acción es irreversible y perderás tu progreso.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () {
+                                    unawaited(
+                                      AudioService.instance.reproducirBack(),
+                                    );
+                                    Navigator.pop(context);
+                                  },
+                                  child: const Text('Cancelar'),
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.red,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () {
+                                    unawaited(
+                                      AudioService.instance.reproducirSelect(),
+                                    );
+                                    Navigator.pop(context);
+                                    _deleteAccount();
+                                  },
+                                  child: const Text('Borrar permanentemente'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.delete_forever),
+                        label: const Text('Borrar mi cuenta'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: esOscuroPanel
+                              ? Colors.white70
+                              : Colors.blueGrey.shade800,
+                        ),
+                        onPressed: _isLoading
+                            ? null
+                            : () {
+                                unawaited(
+                                  AudioService.instance.reproducirBack(),
+                                );
+                                _logout();
+                              },
+                        child: const Text('Cerrar sesión'),
+                      ),
+                    ],
+                  ],
                 ),
-                onPressed: _isLoading
-                    ? null
-                    : () {
-                        unawaited(AudioService.instance.reproducirBack());
-                        _logout();
-                      },
-                child: const Text('Cerrar sesión'),
-              ),
-            ],
-          ),
               ),
             ),
           ),
