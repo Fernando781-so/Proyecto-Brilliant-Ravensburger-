@@ -7,6 +7,7 @@ import 'brilliantravensburger.dart';
 import 'multiplayer_service.dart';
 import 'reglas_tablero_guide.dart';
 import 'room_chat_widget.dart';
+import 'tablero_preview.dart';
 
 class JuegoScreen extends StatefulWidget {
   final Tablero tablero;
@@ -59,6 +60,7 @@ class _JuegoScreenState extends State<JuegoScreen>
   int? _zonaResaltada;
   List<int>? _casillaJugada;
   _GameSidePanel? _openSidePanel;
+  String? _tableroObservadoPlayerId;
   final Set<String> _avisosZonasCapturadas = {};
   final Set<int> _zonasCompletadasLocal = {};
   final Set<int> _zonasBrillando = {};
@@ -254,9 +256,14 @@ class _JuegoScreenState extends State<JuegoScreen>
       } catch (_) {}
     }
     if (!mounted) return;
-    setState(() => _salidaConfirmada = true);
+    setState(() {
+      _salidaConfirmada = true;
+      _openSidePanel = null;
+      _tableroObservadoPlayerId = null;
+    });
+    _drawerController.reset();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).maybePop();
+      if (mounted) Navigator.of(context).pop();
     });
   }
 
@@ -353,6 +360,22 @@ class _JuegoScreenState extends State<JuegoScreen>
     if (_openSidePanel != null) {
       _drawerController.reverse();
     }
+  }
+
+  void _alternarTableroObservado(String targetPlayerId) {
+    if (_tableroObservadoPlayerId == targetPlayerId) {
+      unawaited(AudioService.instance.reproducirBack());
+      setState(() => _tableroObservadoPlayerId = null);
+      return;
+    }
+    unawaited(AudioService.instance.reproducirSelect());
+    setState(() => _tableroObservadoPlayerId = targetPlayerId);
+  }
+
+  void _cerrarTableroObservado() {
+    if (_tableroObservadoPlayerId == null) return;
+    unawaited(AudioService.instance.reproducirBack());
+    setState(() => _tableroObservadoPlayerId = null);
   }
 
   void _onDrawerAnimationStatus(AnimationStatus status) {
@@ -1397,9 +1420,48 @@ class _JuegoScreenState extends State<JuegoScreen>
                           overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(_rankLabel(index)),
-                        trailing: Text(
-                          '${players[index].score} pts',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${players[index].score} pts',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            if (players[index].id != service.playerId) ...[
+                              const SizedBox(width: 4),
+                              IconButton(
+                                key: ValueKey(
+                                  'view-player-board-${players[index].id}',
+                                ),
+                                tooltip:
+                                    _tableroObservadoPlayerId ==
+                                        players[index].id
+                                    ? 'Cerrar tablero de ${players[index].username}'
+                                    : 'Ver tablero de ${players[index].username}',
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints(
+                                  minWidth: 34,
+                                  minHeight: 34,
+                                ),
+                                padding: EdgeInsets.zero,
+                                icon: Icon(
+                                  _tableroObservadoPlayerId == players[index].id
+                                      ? Icons.visibility
+                                      : Icons.visibility_outlined,
+                                  size: 20,
+                                  color:
+                                      _tableroObservadoPlayerId ==
+                                          players[index].id
+                                      ? Colors.blue.shade700
+                                      : null,
+                                ),
+                                onPressed: () =>
+                                    _alternarTableroObservado(players[index].id),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                   const Divider(height: 20),
@@ -1573,13 +1635,18 @@ class _JuegoScreenState extends State<JuegoScreen>
   @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
-      canPop: !_requiereConfirmarSalida && _openSidePanel == null,
+      canPop:
+          !_requiereConfirmarSalida &&
+          _openSidePanel == null &&
+          _tableroObservadoPlayerId == null,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
           unawaited(AudioService.instance.reproducirBack());
           unawaited(AudioService.instance.reproducirMusicaMenu());
         } else {
-          if (_openSidePanel != null) {
+          if (_tableroObservadoPlayerId != null) {
+            _cerrarTableroObservado();
+          } else if (_openSidePanel != null) {
             _closeSidePanel();
           } else if (_requiereConfirmarSalida) {
             _solicitarSalida();
@@ -1587,6 +1654,134 @@ class _JuegoScreenState extends State<JuegoScreen>
         }
       },
       child: _buildGameScaffold(),
+    );
+  }
+
+  Widget _buildSpectatorBoardOverlay(MultiplayerService service) {
+    final targetId = _tableroObservadoPlayerId;
+    if (targetId == null) return const SizedBox.shrink();
+
+    MultiplayerPlayer? targetPlayer;
+    for (final player in service.room?.players ?? const <MultiplayerPlayer>[]) {
+      if (player.id == targetId) {
+        targetPlayer = player;
+        break;
+      }
+    }
+    if (targetPlayer == null) return const SizedBox.shrink();
+
+    final liveValues = service.boardForPlayer(targetId);
+    final displayValues = liveValues ?? List<int>.filled(49, 0);
+    final boardId = service.room?.boardId ?? widget.tableroSeleccionado ?? 1;
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final cardWidth = min(screenWidth - 32.0, 264.0);
+    final previewSize = cardWidth - 24.0;
+
+    return Positioned(
+      top: 10,
+      right: 12,
+      child: SizedBox(
+        width: cardWidth,
+        child: Material(
+          key: const ValueKey('spectator-board-card'),
+          elevation: 12,
+          borderRadius: BorderRadius.circular(16),
+          color: esOscuro
+              ? const Color(0xF51D232E)
+              : Colors.white.withValues(alpha: 0.97),
+          child: Container(
+            key: ValueKey('spectator-board-player-$targetId'),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: esOscuro
+                    ? Colors.lightBlue.shade300.withValues(alpha: 0.55)
+                    : Colors.blue.shade400,
+                width: 1.5,
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_rounded,
+                      size: 18,
+                      color: esOscuro
+                          ? Colors.lightBlue.shade200
+                          : Colors.blue.shade700,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            targetPlayer.username,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          Text(
+                            '${targetPlayer.score} pts · En vivo',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: esOscuro
+                                  ? Colors.white70
+                                  : Colors.blueGrey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('close-spectator-board-button'),
+                      tooltip: 'Cerrar vista de tablero',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      onPressed: _cerrarTableroObservado,
+                      icon: const Icon(Icons.close, size: 19),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SizedBox.square(
+                  dimension: previewSize,
+                  child: _PlayerBoardPreview(
+                    key: ValueKey('live-player-board-$targetId'),
+                    boardId: boardId,
+                    values: displayValues,
+                    height: previewSize,
+                    fontSize: 12.5,
+                  ),
+                ),
+                if (liveValues == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Esperando jugadas del jugador...',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontStyle: FontStyle.italic,
+                        color: esOscuro ? Colors.white60 : Colors.black54,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1602,13 +1797,29 @@ class _JuegoScreenState extends State<JuegoScreen>
 
     return Scaffold(
       appBar: AppBar(
-        leading: _requiereConfirmarSalida
-            ? IconButton(
-                tooltip: 'Salir de la partida',
-                onPressed: _solicitarSalida,
-                icon: const Icon(Icons.arrow_back),
-              )
-            : null,
+        leading: Tooltip(
+          message: 'Salir de la partida',
+          child: BackButton(
+            key: const ValueKey('game-exit-button'),
+            onPressed: () {
+              if (_requiereConfirmarSalida) {
+                _solicitarSalida();
+              } else {
+                unawaited(AudioService.instance.reproducirBack());
+                unawaited(AudioService.instance.reproducirMusicaMenu());
+                if (_openSidePanel != null ||
+                    _tableroObservadoPlayerId != null) {
+                  setState(() {
+                    _openSidePanel = null;
+                    _tableroObservadoPlayerId = null;
+                  });
+                  _drawerController.reset();
+                }
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+        ),
         title: Text(
           partidaFinalizada
               ? 'Partida finalizada'
@@ -1871,10 +2082,12 @@ class _JuegoScreenState extends State<JuegoScreen>
                       return Center(
                         child: SizedBox.square(
                           dimension: boardSide,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              GridView.builder(
+                          child: BoardFrame(
+                            key: const ValueKey('game-board-frame'),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                GridView.builder(
                                 physics: const NeverScrollableScrollPhysics(),
                                 gridDelegate:
                                     const SliverGridDelegateWithFixedCrossAxisCount(
@@ -2095,7 +2308,8 @@ class _JuegoScreenState extends State<JuegoScreen>
                                     ),
                                   ),
                                 ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -2311,6 +2525,8 @@ class _JuegoScreenState extends State<JuegoScreen>
                 ),
               ),
             ),
+            if (service != null && _tableroObservadoPlayerId != null)
+              _buildSpectatorBoardOverlay(service),
           ],
         ),
         ),
@@ -2540,53 +2756,59 @@ class _PlayerBoardPreview extends StatelessWidget {
     required this.boardId,
     required this.values,
     this.height = 220,
+    this.fontSize = 16,
   });
 
   final int boardId;
   final List<int> values;
   final double height;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     final board = crearTablero(boardId);
     return SizedBox(
       height: height,
-      child: GridView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 7,
-          crossAxisSpacing: 3,
-          mainAxisSpacing: 3,
-        ),
-        itemCount: 49,
-        itemBuilder: (context, index) {
-          final row = index ~/ 7;
-          final column = index % 7;
-          final region = board.zonas
-              .firstWhere(
-                (zone) => zone.posiciones.any(
-                  (position) => position[0] == row && position[1] == column,
-                ),
-              )
-              .region;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              color: _regionColor(region),
-              border: Border.all(color: Colors.black26),
-              borderRadius: BorderRadius.circular(3),
-            ),
-            child: Center(
-              child: Text(
-                values[index] == 0 ? '' : '${values[index]}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+      child: BoardFrame(
+        key: const ValueKey('preview-board-frame'),
+        compact: true,
+        child: GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 7,
+            crossAxisSpacing: 3,
+            mainAxisSpacing: 3,
+          ),
+          itemCount: 49,
+          itemBuilder: (context, index) {
+            final row = index ~/ 7;
+            final column = index % 7;
+            final region = board.zonas
+                .firstWhere(
+                  (zone) => zone.posiciones.any(
+                    (position) => position[0] == row && position[1] == column,
+                  ),
+                )
+                .region;
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: _regionColor(region),
+                border: Border.all(color: Colors.black26),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Center(
+                child: Text(
+                  values[index] == 0 ? '' : '${values[index]}',
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

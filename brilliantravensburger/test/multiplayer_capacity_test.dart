@@ -59,6 +59,10 @@ class _FakeLobbyMultiplayerService implements MultiplayerService {
   int get myScore => 0;
 
   @override
+  List<int>? boardForPlayer(String targetPlayerId) =>
+      game?.playerBoards[targetPlayerId];
+
+  @override
   bool get myTurnIsComplete => false;
 
   @override

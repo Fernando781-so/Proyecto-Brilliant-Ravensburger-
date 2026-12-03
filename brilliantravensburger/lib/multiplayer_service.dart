@@ -491,6 +491,24 @@ class MultiplayerService extends ChangeNotifier {
 
   List<int>? get myBoard => _myBoard == null ? null : List.of(_myBoard!);
 
+  List<int>? boardForPlayer(String targetPlayerId) {
+    final fromGame = game?.playerBoards[targetPlayerId];
+    if (fromGame != null && fromGame.length == 49) {
+      return List<int>.of(fromGame);
+    }
+    for (final player in room?.players ?? const <MultiplayerPlayer>[]) {
+      if (player.id == targetPlayerId &&
+          player.board != null &&
+          player.board!.length == 49) {
+        return List<int>.of(player.board!);
+      }
+    }
+    if (targetPlayerId == playerId && _myBoard != null && _myBoard!.length == 49) {
+      return List<int>.of(_myBoard!);
+    }
+    return null;
+  }
+
   static Future<MultiplayerService> connect({required String token}) async {
     final uri = Uri.parse(
       baseUrl,

@@ -737,7 +737,9 @@ class _InicioScreenState extends State<InicioScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
                       child: AspectRatio(
                         aspectRatio: 1.0,
-                        child: GridView.builder(
+                        child: BoardFrame(
+                          key: const ValueKey('setup-board-frame'),
+                          child: GridView.builder(
                           physics: const NeverScrollableScrollPhysics(),
                           gridDelegate:
                               const SliverGridDelegateWithFixedCrossAxisCount(
@@ -820,6 +822,7 @@ class _InicioScreenState extends State<InicioScreen> {
                               ),
                             );
                           },
+                          ),
                         ),
                       ),
                     ),

@@ -48,6 +48,22 @@ class _FakeMultiplayerService implements MultiplayerService {
   List<int>? get myBoard => null;
 
   @override
+  List<int>? boardForPlayer(String targetPlayerId) {
+    final fromGame = game?.playerBoards[targetPlayerId];
+    if (fromGame != null && fromGame.length == 49) {
+      return List<int>.of(fromGame);
+    }
+    for (final player in room?.players ?? const <MultiplayerPlayer>[]) {
+      if (player.id == targetPlayerId &&
+          player.board != null &&
+          player.board!.length == 49) {
+        return List<int>.of(player.board!);
+      }
+    }
+    return null;
+  }
+
+  @override
   bool get myTurnIsComplete => turnComplete;
 
   @override
@@ -2394,6 +2410,311 @@ void main() {
 
       // Avanzar el temporizador del banner flotante (3s) para dejar sin timers pendientes
       await tester.pump(const Duration(seconds: 4));
+    },
+  );
+
+  testWidgets(
+    'vista en tiempo real del tablero de otros jugadores permite abrir solo uno a la vez y usa fondo de tablero',
+    (tester) async {
+      _configurarSuperficie(tester);
+      final boardLuis = List<int>.filled(49, 0)..[0] = 4;
+      final boardMarta = List<int>.filled(49, 0)..[1] = 6;
+      final service = _FakeMultiplayerService(
+        room: const MultiplayerRoom(
+          code: 'SPEC01',
+          hostId: 'p1',
+          capacity: 3,
+          boardId: 1,
+          targetPoints: 26,
+          status: 'playing',
+          players: [
+            MultiplayerPlayer(
+              id: 'p1',
+              username: 'Ana',
+              ready: true,
+              connected: true,
+              score: 12,
+              finished: false,
+              setupComplete: true,
+            ),
+            MultiplayerPlayer(
+              id: 'p2',
+              username: 'Luis',
+              ready: true,
+              connected: true,
+              score: 9,
+              finished: false,
+              setupComplete: true,
+            ),
+            MultiplayerPlayer(
+              id: 'p3',
+              username: 'Marta',
+              ready: true,
+              connected: true,
+              score: 7,
+              finished: false,
+              setupComplete: true,
+            ),
+          ],
+        ),
+        game: MultiplayerGameState(
+          turn: 1,
+          dice: const [3, 5],
+          phase: 'playing',
+          setupCompletePlayerIds: const {'p1', 'p2', 'p3'},
+          completedPlayerIds: const {},
+          zoneClaims: const {},
+          winnerId: null,
+          playerBoards: {'p2': boardLuis, 'p3': boardMarta},
+        ),
+      )..playerId = 'p1';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JuegoScreen(tablero: crearTablero(1), multiplayer: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // El tablero propio tiene su marco/fondo visual
+      expect(find.byKey(const ValueKey('game-board-frame')), findsOneWidget);
+
+      // Abrir panel de jugadores
+      await tester.tap(find.byKey(const ValueKey('drawer-tab-players')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('view-player-board-p1')), findsNothing);
+      expect(find.byKey(const ValueKey('view-player-board-p2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('view-player-board-p3')), findsOneWidget);
+
+      // Abrir tablero de Luis
+      await tester.tap(find.byKey(const ValueKey('view-player-board-p2')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('spectator-board-card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('spectator-board-player-p2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('live-player-board-p2')),
+          matching: find.text('4'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('live-player-board-p2')),
+          matching: find.byKey(const ValueKey('preview-board-frame')),
+        ),
+        findsOneWidget,
+      );
+
+      // Actualización en tiempo real del tablero de Luis
+      final boardLuisActualizado = List<int>.of(boardLuis)..[2] = 5;
+      service.game = MultiplayerGameState(
+        turn: 1,
+        dice: const [3, 5],
+        phase: 'playing',
+        setupCompletePlayerIds: const {'p1', 'p2', 'p3'},
+        completedPlayerIds: const {'p2'},
+        zoneClaims: const {},
+        winnerId: null,
+        playerBoards: {'p2': boardLuisActualizado, 'p3': boardMarta},
+      );
+      service.notifyListeners();
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('live-player-board-p2')),
+          matching: find.text('5'),
+        ),
+        findsOneWidget,
+      );
+
+      // Al abrir el tablero de Marta, se reemplaza el de Luis (solo 1 tablero a la vez)
+      await tester.tap(find.byKey(const ValueKey('view-player-board-p3')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('spectator-board-card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('spectator-board-player-p3')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('spectator-board-player-p2')),
+        findsNothing,
+      );
+
+      // Cerrar la vista pequeña con la X
+      await tester.tap(
+        find.byKey(const ValueKey('close-spectator-board-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('spectator-board-card')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'permite salir de la partida con pestaña de jugadores, reglas o tablero de otro jugador abiertos',
+    (tester) async {
+      _configurarSuperficie(tester);
+
+      Future<void> abrirYVerificarSalida({
+        required MultiplayerService? service,
+        required Future<void> Function() abrirEstadoPrevio,
+        required bool requiereConfirmacion,
+      }) async {
+        final tableroConInicio = crearTablero(1);
+        final iniciales = obtenerPosicionesInicialesTablero(1);
+        for (var i = 0; i < iniciales.length; i++) {
+          tableroConInicio.celdas[iniciales[i][0]][iniciales[i][1]] = i + 1;
+        }
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => JuegoScreen(
+                            tablero: tableroConInicio,
+                            multiplayer: service,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Entrar a partida'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Entrar a partida'));
+        await tester.pumpAndSettle();
+
+        await abrirEstadoPrevio();
+
+        await tester.tap(find.byKey(const ValueKey('game-exit-button')));
+        await tester.pumpAndSettle();
+
+        if (requiereConfirmacion) {
+          expect(find.text('¿Salir de la partida?'), findsOneWidget);
+          await tester.tap(find.text('Salir de todos modos'));
+          await tester.pumpAndSettle();
+        }
+
+        expect(find.text('Entrar a partida'), findsOneWidget);
+      }
+
+      _FakeMultiplayerService crearServicio() {
+        return _FakeMultiplayerService(
+          room: const MultiplayerRoom(
+            code: 'EXIT01',
+            hostId: 'p1',
+            capacity: 2,
+            boardId: 1,
+            targetPoints: 26,
+            status: 'playing',
+            players: [
+              MultiplayerPlayer(
+                id: 'p1',
+                username: 'Ana',
+                ready: true,
+                connected: true,
+                score: 10,
+                finished: false,
+                setupComplete: true,
+              ),
+              MultiplayerPlayer(
+                id: 'p2',
+                username: 'Luis',
+                ready: true,
+                connected: true,
+                score: 8,
+                finished: false,
+                setupComplete: true,
+              ),
+            ],
+          ),
+          game: MultiplayerGameState(
+            turn: 1,
+            dice: const [2, 4],
+            phase: 'playing',
+            setupCompletePlayerIds: const {'p1', 'p2'},
+            completedPlayerIds: const {},
+            zoneClaims: const {},
+            winnerId: null,
+            playerBoards: {'p2': List<int>.filled(49, 0)..[0] = 3},
+          ),
+        )..playerId = 'p1';
+      }
+
+      // 1) Salir en multijugador con pestaña de Jugadores abierta
+      final serviceJugadores = crearServicio();
+      await abrirYVerificarSalida(
+        service: serviceJugadores,
+        requiereConfirmacion: true,
+        abrirEstadoPrevio: () async {
+          await tester.tap(find.byKey(const ValueKey('drawer-tab-players')));
+          await tester.pumpAndSettle();
+        },
+      );
+      expect(serviceJugadores.leaveCalls, 1);
+
+      // 2) Salir en multijugador con pestaña de Reglas abierta
+      final serviceReglas = crearServicio();
+      await abrirYVerificarSalida(
+        service: serviceReglas,
+        requiereConfirmacion: true,
+        abrirEstadoPrevio: () async {
+          await tester.tap(
+            find.byKey(const ValueKey('drawer-tab-instructions')),
+          );
+          await tester.pumpAndSettle();
+        },
+      );
+      expect(serviceReglas.leaveCalls, 1);
+
+      // 3) Salir en multijugador mientras ves el tablero de otro jugador
+      final serviceTableroAjeno = crearServicio();
+      await abrirYVerificarSalida(
+        service: serviceTableroAjeno,
+        requiereConfirmacion: true,
+        abrirEstadoPrevio: () async {
+          await tester.tap(find.byKey(const ValueKey('drawer-tab-players')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('view-player-board-p2')));
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('spectator-board-player-p2')),
+            findsOneWidget,
+          );
+        },
+      );
+      expect(serviceTableroAjeno.leaveCalls, 1);
+
+      // 4) Salir en modo offline con pestaña de Reglas abierta (y verificar marco de tablero)
+      await abrirYVerificarSalida(
+        service: null,
+        requiereConfirmacion: false,
+        abrirEstadoPrevio: () async {
+          expect(
+            find.byKey(const ValueKey('game-board-frame')),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.byKey(const ValueKey('drawer-tab-instructions')),
+          );
+          await tester.pumpAndSettle();
+        },
+      );
     },
   );
 }
