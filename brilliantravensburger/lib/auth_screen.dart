@@ -300,10 +300,9 @@ class _AuthScreenState extends State<AuthScreen> {
           (response.statusCode == 409 ||
               (response.statusCode == 400 &&
                   data is Map &&
-                  data['error'] == 'El usuario ya existe'))) {
-        setState(() => _isLogin = true);
+                  '${data['error'] ?? ''}'.contains('ya existe')))) {
         _mostrarError(
-          'Ese nombre de usuario ya está registrado. Inicia sesión.',
+          'Ese nombre de usuario ya existe. Debes usar otro nombre.',
         );
       } else {
         _mostrarError(data['error'] ?? 'Error desconocido');

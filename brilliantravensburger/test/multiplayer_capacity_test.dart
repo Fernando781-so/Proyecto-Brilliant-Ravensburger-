@@ -64,6 +64,46 @@ class _FakeLobbyMultiplayerService implements MultiplayerService {
   @override
   bool get mySetupIsComplete => false;
 
+  final List<MultiplayerChatMessage> _chatMessages = [];
+  int _unreadChatCount = 0;
+  MultiplayerChatMessage? _latestQuickMessage;
+
+  @override
+  List<MultiplayerChatMessage> get chatMessages =>
+      List.unmodifiable(_chatMessages);
+
+  @override
+  int get unreadChatCount => _unreadChatCount;
+
+  @override
+  MultiplayerChatMessage? get latestQuickMessage => _latestQuickMessage;
+
+  @override
+  void setChatVisible(bool visible) {
+    if (visible && _unreadChatCount > 0) {
+      _unreadChatCount = 0;
+      notifyListeners();
+    }
+  }
+
+  @override
+  Future<void> sendChatMessage(
+    String text, {
+    bool isQuickMessage = false,
+  }) async {
+    final msg = MultiplayerChatMessage(
+      id: 'lobby-msg-${_chatMessages.length + 1}',
+      senderId: playerId ?? 'player-host',
+      senderUsername: 'Anfitrión',
+      text: text,
+      isPrivate: text.startsWith('@'),
+      isQuickMessage: isQuickMessage,
+    );
+    _chatMessages.add(msg);
+    if (isQuickMessage) _latestQuickMessage = msg;
+    notifyListeners();
+  }
+
   @override
   bool get myBoardIsComplete => false;
 

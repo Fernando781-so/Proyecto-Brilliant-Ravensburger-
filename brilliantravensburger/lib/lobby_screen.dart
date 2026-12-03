@@ -8,6 +8,7 @@ import 'hall_of_fame_widget.dart';
 import 'inicio_screen.dart';
 import 'modos_juego_info.dart';
 import 'multiplayer_service.dart';
+import 'room_chat_widget.dart';
 import 'tablero_preview.dart';
 
 class LobbyScreen extends StatefulWidget {
@@ -36,6 +37,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   int _boardId = 1;
   bool _isRanked = false;
   bool _timeTrial = false;
+  bool _mostrarChatSala = false;
   bool _loading = false;
   bool _didNavigateToGame = false;
   bool _allowExit = false;
@@ -811,57 +813,101 @@ class _LobbyScreenState extends State<LobbyScreen> {
           },
         ),
         const SizedBox(height: 8),
-        Text(
-          'Jugadores (${room.players.length}/${room.capacity})',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Jugadores (${room.players.length}/${room.capacity})',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              key: const ValueKey('lobby-chat-toggle-button'),
+              onPressed: () {
+                unawaited(AudioService.instance.reproducirSelect());
+                setState(() => _mostrarChatSala = !_mostrarChatSala);
+              },
+              icon: Icon(
+                _mostrarChatSala
+                    ? Icons.groups_outlined
+                    : Icons.chat_bubble_outline,
+                size: 18,
+              ),
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_mostrarChatSala ? 'Ver jugadores' : 'Chat'),
+                  if (!_mostrarChatSala && service.unreadChatCount > 0) ...[
+                    const SizedBox(width: 6),
+                    UnreadChatBadge(count: service.unreadChatCount),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         Expanded(
-          child: ListView(
-            children: [
-              for (final player in room.players)
-                Card(
-                  key: ValueKey('lobby-player-${player.id}'),
-                  child: ListTile(
-                    leading: Icon(
-                      player.ready ? Icons.check_circle : Icons.hourglass_empty,
-                      color: player.ready ? Colors.green : Colors.orange,
-                    ),
-                    title: Text(
-                      '${player.username}${player.id == room.hostId ? ' (anfitrión)' : ''}',
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${player.rankedLevel} (${player.rankedPoints} pts)',
-                          key: ValueKey('player-rank-${player.id}'),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.blue.shade800,
+          child: _mostrarChatSala
+              ? Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: RoomChatPanel(service: service),
+                  ),
+                )
+              : ListView(
+                  children: [
+                    for (final player in room.players)
+                      Card(
+                        key: ValueKey('lobby-player-${player.id}'),
+                        child: ListTile(
+                          leading: Icon(
+                            player.ready
+                                ? Icons.check_circle
+                                : Icons.hourglass_empty,
+                            color: player.ready ? Colors.green : Colors.orange,
                           ),
+                          title: Text(
+                            '${player.username}${player.id == room.hostId ? ' (anfitrión)' : ''}',
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${player.rankedLevel} (${player.rankedPoints} pts)',
+                                key: ValueKey('player-rank-${player.id}'),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.blue.shade800,
+                                ),
+                              ),
+                              Text(
+                                player.ready
+                                    ? 'Listo'
+                                    : 'Esperando confirmación',
+                              ),
+                            ],
+                          ),
+                          trailing: player.connected
+                              ? null
+                              : const Icon(Icons.wifi_off, color: Colors.red),
                         ),
-                        Text(
-                          player.ready ? 'Listo' : 'Esperando confirmación',
+                      ),
+                    if (!isFull)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'Esperando ${room.capacity - room.players.length} jugador(es) más…',
+                          textAlign: TextAlign.center,
                         ),
-                      ],
-                    ),
-                    trailing: player.connected
-                        ? null
-                        : const Icon(Icons.wifi_off, color: Colors.red),
-                  ),
+                      ),
+                  ],
                 ),
-              if (!isFull)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    'Esperando ${room.capacity - room.players.length} jugador(es) más…',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-            ],
-          ),
         ),
         if (_error != null) _errorMessage(_error!),
         if (_loading)

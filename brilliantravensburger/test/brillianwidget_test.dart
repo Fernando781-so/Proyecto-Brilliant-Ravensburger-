@@ -57,6 +57,57 @@ class _FakeMultiplayerService implements MultiplayerService {
   bool get mySetupIsComplete =>
       game?.setupCompletePlayerIds.contains(playerId) ?? false;
 
+  final List<MultiplayerChatMessage> _chatMessages = [];
+  int _unreadChatCount = 0;
+  bool _chatVisible = false;
+  MultiplayerChatMessage? _latestQuickMessage;
+
+  @override
+  List<MultiplayerChatMessage> get chatMessages =>
+      List.unmodifiable(_chatMessages);
+
+  @override
+  int get unreadChatCount => _unreadChatCount;
+
+  @override
+  MultiplayerChatMessage? get latestQuickMessage => _latestQuickMessage;
+
+  @override
+  void setChatVisible(bool visible) {
+    _chatVisible = visible;
+    if (visible && _unreadChatCount > 0) {
+      _unreadChatCount = 0;
+      notifyListeners();
+    }
+  }
+
+  void receiveFakeChat(MultiplayerChatMessage message) {
+    _chatMessages.add(message);
+    if (message.isQuickMessage) _latestQuickMessage = message;
+    if (!_chatVisible && message.senderId != playerId) {
+      _unreadChatCount++;
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> sendChatMessage(
+    String text, {
+    bool isQuickMessage = false,
+  }) async {
+    final msg = MultiplayerChatMessage(
+      id: 'fake-${_chatMessages.length + 1}',
+      senderId: playerId ?? 'player-1',
+      senderUsername: 'Yo',
+      text: text,
+      isPrivate: text.startsWith('@'),
+      isQuickMessage: isQuickMessage,
+    );
+    _chatMessages.add(msg);
+    if (isQuickMessage) _latestQuickMessage = msg;
+    notifyListeners();
+  }
+
   @override
   void addListener(VoidCallback listener) => _listeners.add(listener);
 
@@ -2249,6 +2300,100 @@ void main() {
       for (var n = 1; n <= 6; n++) {
         expect(find.text('$n'), findsOneWidget);
       }
+    },
+  );
+
+  testWidgets(
+    'muestra badge verde de mensajes no leídos, chat con opciones rápidas y aviso flotante en partida',
+    (tester) async {
+      _configurarSuperficie(tester);
+      final service = _FakeMultiplayerService(
+        room: const MultiplayerRoom(
+          code: 'CHAT01',
+          hostId: 'p1',
+          capacity: 2,
+          boardId: 1,
+          targetPoints: 26,
+          status: 'playing',
+          players: [
+            MultiplayerPlayer(
+              id: 'p1',
+              username: 'Ana',
+              ready: true,
+              connected: true,
+              score: 10,
+              finished: false,
+              setupComplete: true,
+            ),
+            MultiplayerPlayer(
+              id: 'p2',
+              username: 'Luis',
+              ready: true,
+              connected: true,
+              score: 8,
+              finished: false,
+              setupComplete: true,
+            ),
+          ],
+        ),
+        game: const MultiplayerGameState(
+          turn: 1,
+          dice: [2, 5],
+          phase: 'playing',
+          setupCompletePlayerIds: {'p1', 'p2'},
+          completedPlayerIds: {},
+          zoneClaims: {},
+          winnerId: null,
+        ),
+      )..playerId = 'p1';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JuegoScreen(tablero: crearTablero(1), multiplayer: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Llega un mensaje rápido de otro jugador -> aparece badge verde "1" y banner flotante
+      service.receiveFakeChat(
+        const MultiplayerChatMessage(
+          id: 'm1',
+          senderId: 'p2',
+          senderUsername: 'Luis',
+          text: 'Vamoooooos.',
+          isQuickMessage: true,
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('unread-chat-badge')), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-chat-banner')), findsOneWidget);
+      expect(find.text('Luis: Vamoooooos.'), findsOneWidget);
+
+      // Abrir panel de jugadores -> pestaña Chat limpia los mensajes no leídos
+      await tester.tap(find.byKey(const ValueKey('drawer-tab-players')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('players-drawer-tab-chat')));
+      await tester.pumpAndSettle();
+
+      expect(service.unreadChatCount, 0);
+      expect(find.byKey(const ValueKey('unread-chat-badge')), findsNothing);
+      expect(find.byKey(const ValueKey('quick-chat-Buena suerte.')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-chat-Buena Partida.')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-chat-Vamoooooos.')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-chat-No puede ser.')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-chat-esperen.')), findsOneWidget);
+
+      // Enviar un mensaje rápido desde el chat
+      await tester.tap(find.byKey(const ValueKey('quick-chat-Buena suerte.')));
+      await tester.pumpAndSettle();
+      expect(
+        service.chatMessages.any((m) => m.text == 'Buena suerte.'),
+        isTrue,
+      );
+
+      // Avanzar el temporizador del banner flotante (3s) para dejar sin timers pendientes
+      await tester.pump(const Duration(seconds: 4));
     },
   );
 }

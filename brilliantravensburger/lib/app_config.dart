@@ -1,1 +1,1 @@
-const String baseUrl = 'https://server-from-brilliant.onrender.com/api';
+const String baseUrl = 'https://server-brilliant.onrender.com';

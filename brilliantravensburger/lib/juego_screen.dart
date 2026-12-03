@@ -6,6 +6,7 @@ import 'audio_service.dart';
 import 'brilliantravensburger.dart';
 import 'multiplayer_service.dart';
 import 'reglas_tablero_guide.dart';
+import 'room_chat_widget.dart';
 
 class JuegoScreen extends StatefulWidget {
   final Tablero tablero;
@@ -64,6 +65,10 @@ class _JuegoScreenState extends State<JuegoScreen>
   final List<_FloatingZonePopup> _popupsZonas = [];
   final List<Timer> _feedbackTimers = [];
   int _nextPopupId = 0;
+  bool _mostrarChatEnPanelJugadores = false;
+  String? _ultimoMensajeRapidoMostradoId;
+  MultiplayerChatMessage? _mensajeRapidoActivo;
+  Timer? _quickMessageTimer;
   Timer? _turnTimer;
   int _segundosRestantesTurno = duracionTurnoContraReloj.inSeconds;
 
@@ -316,6 +321,7 @@ class _JuegoScreenState extends State<JuegoScreen>
   @override
   void dispose() {
     _detenerTemporizadorTurno();
+    _quickMessageTimer?.cancel();
     for (final timer in _feedbackTimers) {
       timer.cancel();
     }
@@ -436,15 +442,27 @@ class _JuegoScreenState extends State<JuegoScreen>
         child: SizedBox(
           width: 40,
           height: 48,
-          child: Center(
-            child: Tooltip(
-              message: label,
-              child: Icon(
-                isLeft ? Icons.groups_outlined : Icons.menu_book_outlined,
-                size: 22,
-                color: foregroundColor,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Tooltip(
+                message: label,
+                child: Icon(
+                  isLeft ? Icons.groups_outlined : Icons.menu_book_outlined,
+                  size: 22,
+                  color: foregroundColor,
+                ),
               ),
-            ),
+              if (isLeft && (widget.multiplayer?.unreadChatCount ?? 0) > 0)
+                Positioned(
+                  top: -6,
+                  right: -6,
+                  child: UnreadChatBadge(
+                    count: widget.multiplayer!.unreadChatCount,
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -515,9 +533,92 @@ class _JuegoScreenState extends State<JuegoScreen>
       title: 'Jugadores conectados',
       content: service == null
           ? const Center(child: Text('La partida no es multijugador.'))
-          : ListView(
-              padding: const EdgeInsets.all(12),
-              children: [_buildMatchInfoDropdown(service)],
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('players-drawer-tab-players'),
+                          onPressed: () {
+                            unawaited(AudioService.instance.reproducirSelect());
+                            setState(() => _mostrarChatEnPanelJugadores = false);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
+                            backgroundColor: !_mostrarChatEnPanelJugadores
+                                ? Colors.blue.shade700
+                                : null,
+                            foregroundColor: !_mostrarChatEnPanelJugadores
+                                ? Colors.white
+                                : null,
+                          ),
+                          icon: const Icon(Icons.groups_outlined, size: 17),
+                          label: const Text(
+                            'Jugadores',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('players-drawer-tab-chat'),
+                          onPressed: () {
+                            unawaited(AudioService.instance.reproducirSelect());
+                            setState(() => _mostrarChatEnPanelJugadores = true);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
+                            backgroundColor: _mostrarChatEnPanelJugadores
+                                ? Colors.blue.shade700
+                                : null,
+                            foregroundColor: _mostrarChatEnPanelJugadores
+                                ? Colors.white
+                                : null,
+                          ),
+                          icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text('Chat'),
+                                if (!_mostrarChatEnPanelJugadores &&
+                                    service.unreadChatCount > 0) ...[
+                                  const SizedBox(width: 6),
+                                  UnreadChatBadge(
+                                    count: service.unreadChatCount,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: _mostrarChatEnPanelJugadores
+                      ? Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: RoomChatPanel(service: service, compact: true),
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.all(12),
+                          children: [_buildMatchInfoDropdown(service)],
+                        ),
+                ),
+              ],
             ),
     );
   }
@@ -534,6 +635,19 @@ class _JuegoScreenState extends State<JuegoScreen>
           nuevosReclamos.add(MapEntry(entry.key, claim));
         }
       }
+    }
+
+    final quickMsg = service.latestQuickMessage;
+    if (quickMsg != null &&
+        quickMsg.id.isNotEmpty &&
+        quickMsg.id != _ultimoMensajeRapidoMostradoId) {
+      _ultimoMensajeRapidoMostradoId = quickMsg.id;
+      _quickMessageTimer?.cancel();
+      _mensajeRapidoActivo = quickMsg;
+      _quickMessageTimer = Timer(const Duration(seconds: 3), () {
+        if (!mounted) return;
+        setState(() => _mensajeRapidoActivo = null);
+      });
     }
 
     final nuevoTurno = game.turn != _ultimoTurnoCompartido;
@@ -749,6 +863,21 @@ class _JuegoScreenState extends State<JuegoScreen>
           ],
         ),
         actions: [
+          TextButton.icon(
+            key: const ValueKey('endgame-chat-button'),
+            onPressed: () => mostrarChatSalaDialog(context, service: service),
+            icon: const Icon(Icons.chat_bubble_outline, size: 18),
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Chat'),
+                if (service.unreadChatCount > 0) ...[
+                  const SizedBox(width: 6),
+                  UnreadChatBadge(count: service.unreadChatCount),
+                ],
+              ],
+            ),
+          ),
           TextButton(
             onPressed: () {
               unawaited(AudioService.instance.reproducirBack());
@@ -2071,6 +2200,54 @@ class _JuegoScreenState extends State<JuegoScreen>
                 ),
               ],
             ),
+            if (_mensajeRapidoActivo != null)
+              Positioned(
+                top: 8,
+                left: 48,
+                right: 48,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Material(
+                      key: const ValueKey('quick-chat-banner'),
+                      elevation: 6,
+                      borderRadius: BorderRadius.circular(20),
+                      color: _mensajeRapidoActivo!.isPrivate
+                          ? Colors.purple.shade700
+                          : Colors.teal.shade700,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _mensajeRapidoActivo!.isPrivate
+                                  ? Icons.lock_rounded
+                                  : Icons.chat_bubble_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                '${_mensajeRapidoActivo!.senderUsername}: ${_mensajeRapidoActivo!.text}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (_openSidePanel != null)
               Positioned.fill(
                 child: FadeTransition(

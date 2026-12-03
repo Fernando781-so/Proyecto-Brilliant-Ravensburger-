@@ -9,6 +9,52 @@ import 'app_config.dart';
 const Duration duracionTurnoContraReloj = Duration(minutes: 2);
 const Duration duracionInicioContraReloj = Duration(minutes: 5);
 
+const List<String> mensajesRapidosChat = <String>[
+  'Buena suerte.',
+  'Buena Partida.',
+  'Vamoooooos.',
+  'No puede ser.',
+  'esperen.',
+];
+
+class MultiplayerChatMessage {
+  const MultiplayerChatMessage({
+    required this.id,
+    required this.senderId,
+    required this.senderUsername,
+    required this.text,
+    this.isPrivate = false,
+    this.recipientId,
+    this.recipientUsername,
+    this.isQuickMessage = false,
+    this.timestamp = 0,
+  });
+
+  final String id;
+  final String senderId;
+  final String senderUsername;
+  final String text;
+  final bool isPrivate;
+  final String? recipientId;
+  final String? recipientUsername;
+  final bool isQuickMessage;
+  final int timestamp;
+
+  factory MultiplayerChatMessage.fromJson(Map<String, dynamic> json) {
+    return MultiplayerChatMessage(
+      id: '${json['id'] ?? ''}',
+      senderId: '${json['senderId'] ?? ''}',
+      senderUsername: '${json['senderUsername'] ?? 'Jugador'}',
+      text: '${json['text'] ?? ''}',
+      isPrivate: json['isPrivate'] == true,
+      recipientId: json['recipientId']?.toString(),
+      recipientUsername: json['recipientUsername']?.toString(),
+      isQuickMessage: json['isQuickMessage'] == true,
+      timestamp: (json['timestamp'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 String formatearTiempoContraReloj(int segundosTotales) {
   final seguros = max(0, segundosTotales);
   final minutos = (seguros ~/ 60).toString().padLeft(2, '0');
@@ -402,6 +448,23 @@ class MultiplayerService extends ChangeNotifier {
   bool _roomRestored = true;
   bool _awaitingGameSnapshot = false;
   bool _hasLeftRoom = false;
+  final List<MultiplayerChatMessage> _chatMessages = <MultiplayerChatMessage>[];
+  int _unreadChatCount = 0;
+  bool _chatVisible = false;
+  MultiplayerChatMessage? _latestQuickMessage;
+
+  List<MultiplayerChatMessage> get chatMessages =>
+      List.unmodifiable(_chatMessages);
+  int get unreadChatCount => _unreadChatCount;
+  MultiplayerChatMessage? get latestQuickMessage => _latestQuickMessage;
+
+  void setChatVisible(bool visible) {
+    _chatVisible = visible;
+    if (visible && _unreadChatCount > 0) {
+      _unreadChatCount = 0;
+      notifyListeners();
+    }
+  }
 
   bool get isConnected => _socket.connected;
   bool get canPlay => isConnected && !_isRestoringRoom && _roomRestored;
@@ -495,6 +558,12 @@ class MultiplayerService extends ChangeNotifier {
     _socket.on('game:state', (data) {
       if (_hasLeftRoom) return;
       _setGameSnapshot(Map<String, dynamic>.from(data as Map));
+    });
+    _socket.on('chat:message', (data) {
+      if (_hasLeftRoom || data is! Map) return;
+      _acceptChatMessage(
+        MultiplayerChatMessage.fromJson(Map<String, dynamic>.from(data)),
+      );
     });
     _socket.on('app:error', (data) {
       lastError = '$data';
@@ -610,6 +679,9 @@ class MultiplayerService extends ChangeNotifier {
     if (room?.code != nextRoom.code) {
       game = null;
       _myBoard = null;
+      _chatMessages.clear();
+      _unreadChatCount = 0;
+      _latestQuickMessage = null;
     }
     playerId = '${result['playerId']}';
     room = nextRoom;
@@ -652,6 +724,41 @@ class MultiplayerService extends ChangeNotifier {
     _setGameSnapshot(Map<String, dynamic>.from(result['state'] as Map));
   }
 
+  void _acceptChatMessage(MultiplayerChatMessage message) {
+    if (_chatMessages.any((item) => item.id == message.id && item.id.isNotEmpty)) {
+      return;
+    }
+    _chatMessages.add(message);
+    if (_chatMessages.length > 100) {
+      _chatMessages.removeAt(0);
+    }
+    if (message.isQuickMessage) {
+      _latestQuickMessage = message;
+    }
+    if (!_chatVisible && message.senderId != playerId) {
+      _unreadChatCount++;
+    }
+    notifyListeners();
+  }
+
+  Future<void> sendChatMessage(
+    String text, {
+    bool isQuickMessage = false,
+  }) async {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    final result = await _request('chat:send', {
+      'text': clean,
+      'isQuickMessage': isQuickMessage,
+    });
+    final rawMsg = result['message'];
+    if (rawMsg is Map) {
+      _acceptChatMessage(
+        MultiplayerChatMessage.fromJson(Map<String, dynamic>.from(rawMsg)),
+      );
+    }
+  }
+
   Future<void> completeInitialSetup({required List<int> board}) async {
     final result = await _request('game:setup-complete', {'board': board});
     _setGameSnapshot(Map<String, dynamic>.from(result['state'] as Map));
@@ -664,6 +771,10 @@ class MultiplayerService extends ChangeNotifier {
     game = null;
     playerId = null;
     _myBoard = null;
+    _chatMessages.clear();
+    _unreadChatCount = 0;
+    _chatVisible = false;
+    _latestQuickMessage = null;
     _isRestoringRoom = false;
     _roomRestored = true;
     _awaitingGameSnapshot = false;
