@@ -88,6 +88,9 @@ class _AuthScreenState extends State<AuthScreen> {
         unawaited(_cerrarSesionAlCerrarApp());
       },
     );
+    if (widget.offlineMode) {
+      unawaited(AudioService.instance.reproducirMusicaMenu());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.offlineMode) {
         unawaited(AudioService.instance.reproducirMusicaMenu());

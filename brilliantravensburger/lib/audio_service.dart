@@ -40,7 +40,35 @@ class AudioService extends ChangeNotifier {
 
   static final AudioService instance = AudioService._();
 
+  static final AudioContext musicAudioContext = AudioContext(
+    android: AudioContextAndroid(
+      isSpeakerphoneOn: false,
+      stayAwake: false,
+      contentType: AndroidContentType.music,
+      usageType: AndroidUsageType.game,
+      audioFocus: AndroidAudioFocus.gain,
+    ),
+    iOS: AudioContextIOS(
+      category: AVAudioSessionCategory.playback,
+      options: const {AVAudioSessionOptions.mixWithOthers},
+    ),
+  );
+
+  static final AudioContext sfxAudioContext = AudioContext(
+    android: AudioContextAndroid(
+      isSpeakerphoneOn: false,
+      stayAwake: false,
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.game,
+      audioFocus: AndroidAudioFocus.none,
+    ),
+    iOS: AudioContextIOS(
+      category: AVAudioSessionCategory.ambient,
+    ),
+  );
+
   AudioPlayer? _musicPlayer;
+  int _musicOperationId = 0;
   bool _musicaActiva = true;
   bool _sonidosActivos = true;
   double _volumenMusica = 0.7;
@@ -185,9 +213,12 @@ class AudioService extends ChangeNotifier {
       return;
     }
 
+    final reproductorRealmenteSonando =
+        _musicaReproduciendoEnReproductor &&
+        _musicPlayer?.state == PlayerState.playing;
     if (_pistaMusicaActual == assetPath &&
         !forzarReinicio &&
-        (_esEntornoDePruebas || _musicaReproduciendoEnReproductor)) {
+        (_esEntornoDePruebas || reproductorRealmenteSonando)) {
       return;
     }
 
@@ -200,31 +231,42 @@ class AudioService extends ChangeNotifier {
 
     if (_esEntornoDePruebas) return;
 
+    final opId = ++_musicOperationId;
     try {
       final player = _musicPlayer ??= AudioPlayer();
+      await player.setAudioContext(musicAudioContext);
+      if (opId != _musicOperationId) return;
       await player.setReleaseMode(ReleaseMode.loop);
       await player.setVolume(_volumenMusica);
       if (player.state == PlayerState.playing ||
           player.state == PlayerState.paused) {
         await player.stop();
       }
+      if (opId != _musicOperationId) return;
       await player.play(
         AssetSource(_rutaRelativaParaAssetSource(assetPath)),
         volume: _volumenMusica,
       );
-      _musicaReproduciendoEnReproductor = true;
+      if (opId == _musicOperationId) {
+        _musicaReproduciendoEnReproductor = true;
+      }
     } catch (_) {
+      if (opId != _musicOperationId) return;
       _musicaReproduciendoEnReproductor = false;
       final alternativa = _rutaAlternativaExtension(assetPath);
       if (alternativa != null) {
         try {
           final player = _musicPlayer ??= AudioPlayer();
+          await player.setAudioContext(musicAudioContext);
           await player.setReleaseMode(ReleaseMode.loop);
+          if (opId != _musicOperationId) return;
           await player.play(
             AssetSource(_rutaRelativaParaAssetSource(alternativa)),
             volume: _volumenMusica,
           );
-          _musicaReproduciendoEnReproductor = true;
+          if (opId == _musicOperationId) {
+            _musicaReproduciendoEnReproductor = true;
+          }
         } catch (_) {
           _musicaReproduciendoEnReproductor = false;
         }
@@ -242,6 +284,7 @@ class AudioService extends ChangeNotifier {
   /// Detiene la pista de música actual.
   Future<void> detenerMusica() async {
     if (_pistaMusicaActual == null && _pistaMusicaObjetivo == null) return;
+    _musicOperationId++;
     _pistaMusicaActual = null;
     _pistaMusicaObjetivo = null;
     _musicaReproduciendoEnReproductor = false;
@@ -253,10 +296,13 @@ class AudioService extends ChangeNotifier {
 
   /// Reproduce un efecto de sonido corto si los sonidos están activos.
   Future<void> reproducirSonido(String assetPath) async {
+    final reproductorSonando =
+        _musicaReproduciendoEnReproductor &&
+        _musicPlayer?.state == PlayerState.playing;
     if (!_esEntornoDePruebas &&
         _musicaActiva &&
         _pistaMusicaObjetivo != null &&
-        !_musicaReproduciendoEnReproductor) {
+        !reproductorSonando) {
       unawaited(reproducirMusica(_pistaMusicaObjetivo!));
     }
     if (!_sonidosActivos) return;
@@ -268,6 +314,7 @@ class AudioService extends ChangeNotifier {
 
     try {
       final sfxPlayer = AudioPlayer();
+      await sfxPlayer.setAudioContext(sfxAudioContext);
       await sfxPlayer.setReleaseMode(ReleaseMode.release);
       await sfxPlayer.setVolume(_volumenSonidos);
       sfxPlayer.onPlayerComplete.first.then((_) {

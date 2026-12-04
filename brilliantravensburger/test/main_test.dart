@@ -1,3 +1,4 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -195,9 +196,16 @@ void main() {
       await tester.tap(offlineEntryButton);
       await tester.pumpAndSettle();
 
-      // Panel de Jugador en modo sin conexión
+      // Panel de Jugador en modo sin conexión con música de menú activa
       expect(find.text('Panel de Jugador'), findsOneWidget);
       expect(find.text('Modo sin conexión'), findsOneWidget);
+      expect(AudioService.instance.pistaMusicaActual, AudioAssets.musicaMenu);
+      expect(
+        AudioService.sfxAudioContext.android.audioFocus,
+        AndroidAudioFocus.none,
+      );
+      final iniciosMusicaAntesDeReglas =
+          AudioService.instance.conteoIniciosMusica;
 
       // Opciones disponibles: botón de ajustes y Jugar sin conexión
       expect(find.byKey(const ValueKey('audio-settings-button')), findsOneWidget);
@@ -232,12 +240,19 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Reglas básicas'), findsOneWidget);
+      // Abrir reglas no detiene ni reinicia la música del menú
+      expect(AudioService.instance.pistaMusicaActual, AudioAssets.musicaMenu);
+      expect(
+        AudioService.instance.conteoIniciosMusica,
+        iniciosMusicaAntesDeReglas,
+      );
       await tester.tap(find.text('Entendido'));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('game-modes-info-dialog')),
         findsNothing,
       );
+      expect(AudioService.instance.pistaMusicaActual, AudioAssets.musicaMenu);
 
       // No muestra opciones de cuenta online y sí muestra "Salir"
       expect(find.text('Borrar mi cuenta'), findsNothing);
