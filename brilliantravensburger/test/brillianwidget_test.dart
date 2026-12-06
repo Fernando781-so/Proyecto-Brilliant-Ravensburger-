@@ -2810,15 +2810,17 @@ void main() {
       final cardFinder = find.byKey(const ValueKey('spectator-board-card'));
       final posInicial = tester.getTopLeft(cardFinder);
 
-      // Mover la ventana arrastrando el encabezado
-      await tester.drag(
-        find.byKey(const ValueKey('spectator-board-drag-handle')),
-        const Offset(-140, 120),
+      // Mover la ventana arrastrando con mouse directamente desde el tablero
+      final mouseDrag = await tester.startGesture(
+        tester.getCenter(cardFinder),
+        kind: PointerDeviceKind.mouse,
       );
+      await mouseDrag.moveBy(const Offset(-140, 120));
+      await mouseDrag.up();
       await tester.pumpAndSettle();
       final posMovida = tester.getTopLeft(cardFinder);
-      expect(posMovida.dx, lessThan(posInicial.dx - 50));
-      expect(posMovida.dy, greaterThan(posInicial.dy + 50));
+      expect(posMovida.dx, lessThan(posInicial.dx - 100));
+      expect(posMovida.dy, greaterThan(posInicial.dy + 90));
 
       // Cambiar a otro jugador directamente desde la ventana (simon)
       await tester.tap(

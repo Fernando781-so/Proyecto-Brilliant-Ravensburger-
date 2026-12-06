@@ -63,6 +63,9 @@ class _JuegoScreenState extends State<JuegoScreen>
   _GameSidePanel? _openSidePanel;
   String? _tableroObservadoPlayerId;
   Offset? _posicionVentanaObservador;
+  int? _punteroArrastreObservador;
+  Offset? _inicioArrastreObservador;
+  bool _arrastrandoVentanaObservador = false;
   final Set<String> _avisosZonasCapturadas = {};
   final Set<int> _zonasCompletadasLocal = {};
   final Set<int> _zonasBrillando = {};
@@ -1800,43 +1803,74 @@ class _JuegoScreenState extends State<JuegoScreen>
     return Positioned(
       left: currentPos.dx,
       top: currentPos.dy,
-      child: SizedBox(
-        width: cardWidth,
-        child: Material(
-          key: const ValueKey('spectator-board-card'),
-          elevation: 12,
-          borderRadius: BorderRadius.circular(16),
-          color: esOscuro
-              ? const Color(0xF51D232E)
-              : Colors.white.withValues(alpha: 0.97),
-          child: Container(
-            key: ValueKey('spectator-board-player-$targetId'),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: esOscuro
-                    ? Colors.lightBlue.shade300.withValues(alpha: 0.55)
-                    : Colors.blue.shade400,
-                width: 1.5,
+      child: Listener(
+        key: const ValueKey('spectator-board-drag-listener'),
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) {
+          if (_punteroArrastreObservador == null) {
+            _punteroArrastreObservador = event.pointer;
+            _inicioArrastreObservador = event.position;
+            _arrastrandoVentanaObservador = false;
+          }
+        },
+        onPointerMove: (event) {
+          if (event.pointer != _punteroArrastreObservador) return;
+          if (!_arrastrandoVentanaObservador) {
+            final start = _inicioArrastreObservador;
+            if (start == null || (event.position - start).distance < 2.0) {
+              return;
+            }
+            _arrastrandoVentanaObservador = true;
+          }
+          final base = _posicionVentanaObservador ?? currentPos;
+          setState(() {
+            _posicionVentanaObservador = Offset(
+              (base.dx + event.delta.dx).clamp(8.0, maxLeft),
+              (base.dy + event.delta.dy).clamp(8.0, maxTop),
+            );
+          });
+        },
+        onPointerUp: (event) {
+          if (event.pointer == _punteroArrastreObservador) {
+            _punteroArrastreObservador = null;
+            _inicioArrastreObservador = null;
+            _arrastrandoVentanaObservador = false;
+          }
+        },
+        onPointerCancel: (event) {
+          if (event.pointer == _punteroArrastreObservador) {
+            _punteroArrastreObservador = null;
+            _inicioArrastreObservador = null;
+            _arrastrandoVentanaObservador = false;
+          }
+        },
+        child: SizedBox(
+          width: cardWidth,
+          child: Material(
+            key: const ValueKey('spectator-board-card'),
+            elevation: 12,
+            borderRadius: BorderRadius.circular(16),
+            color: esOscuro
+                ? const Color(0xF51D232E)
+                : Colors.white.withValues(alpha: 0.97),
+            child: Container(
+              key: ValueKey('spectator-board-player-$targetId'),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: esOscuro
+                      ? Colors.lightBlue.shade300.withValues(alpha: 0.55)
+                      : Colors.blue.shade400,
+                  width: 1.5,
+                ),
               ),
-            ),
-            padding: const EdgeInsets.fromLTRB(10, 8, 8, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  key: const ValueKey('spectator-board-drag-handle'),
-                  behavior: HitTestBehavior.opaque,
-                  onPanUpdate: (details) {
-                    setState(() {
-                      _posicionVentanaObservador = Offset(
-                        (currentPos.dx + details.delta.dx).clamp(8.0, maxLeft),
-                        (currentPos.dy + details.delta.dy).clamp(8.0, maxTop),
-                      );
-                    });
-                  },
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.move,
+              padding: const EdgeInsets.fromLTRB(10, 8, 8, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MouseRegion(
+                    key: const ValueKey('spectator-board-drag-handle'),
+                    cursor: SystemMouseCursors.grab,
                     child: Row(
                       children: [
                         Icon(
@@ -2005,31 +2039,36 @@ class _JuegoScreenState extends State<JuegoScreen>
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                SizedBox.square(
-                  dimension: previewSize,
-                  child: _PlayerBoardPreview(
-                    key: ValueKey('live-player-board-$targetId'),
-                    boardId: boardId,
-                    values: displayValues,
-                    height: previewSize,
-                    fontSize: 12.5,
-                  ),
-                ),
-                if (liveValues == null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Esperando jugadas del jugador...',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontStyle: FontStyle.italic,
-                        color: esOscuro ? Colors.white60 : Colors.black54,
+                  const SizedBox(height: 6),
+                  MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: AbsorbPointer(
+                      child: SizedBox.square(
+                        dimension: previewSize,
+                        child: _PlayerBoardPreview(
+                          key: ValueKey('live-player-board-$targetId'),
+                          boardId: boardId,
+                          values: displayValues,
+                          height: previewSize,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ),
                   ),
-              ],
+                  if (liveValues == null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Esperando jugadas del jugador...',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontStyle: FontStyle.italic,
+                          color: esOscuro ? Colors.white60 : Colors.black54,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
