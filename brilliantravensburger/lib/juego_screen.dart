@@ -58,9 +58,11 @@ class _JuegoScreenState extends State<JuegoScreen>
   bool _salidaConfirmada = false;
   int _ultimoTurnoCompartido = 0;
   int? _zonaResaltada;
+  String? _nombreCapturadorZonaResaltada;
   List<int>? _casillaJugada;
   _GameSidePanel? _openSidePanel;
   String? _tableroObservadoPlayerId;
+  Offset? _posicionVentanaObservador;
   final Set<String> _avisosZonasCapturadas = {};
   final Set<int> _zonasCompletadasLocal = {};
   final Set<int> _zonasBrillando = {};
@@ -538,9 +540,10 @@ class _JuegoScreenState extends State<JuegoScreen>
             boardId: boardId,
             selectedZone: _zonaResaltada,
             onZoneSelected: (index) {
-              setState(
-                () => _zonaResaltada = _zonaResaltada == index ? null : index,
-              );
+              setState(() {
+                _zonaResaltada = _zonaResaltada == index ? null : index;
+                _nombreCapturadorZonaResaltada = null;
+              });
             },
           ),
           const SizedBox(height: 8),
@@ -1164,6 +1167,10 @@ class _JuegoScreenState extends State<JuegoScreen>
       partidaFinalizada = true;
     });
 
+    _mostrarDialogoResultadoIndividual();
+  }
+
+  void _mostrarDialogoResultadoIndividual() {
     final puntajeTotal = widget.tablero.calcularPuntajeTotal();
     final resumenPuntos = widget.tablero.obtenerResumenPuntos();
 
@@ -1477,46 +1484,129 @@ class _JuegoScreenState extends State<JuegoScreen>
                   else
                     for (final entry in claimedZones) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        'Zona ${entry.key + 1} · ${_nombreRegion(widget.tablero.zonas[entry.key].region)}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      for (
-                        var claimIndex = 0;
-                        claimIndex < entry.value.length;
-                        claimIndex++
-                      )
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 42,
-                                child: Text(
-                                  claimIndex == 0
-                                      ? '1.º'
-                                      : claimIndex == 1
-                                      ? '2.º'
-                                      : '3.º+',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                      Builder(
+                        builder: (context) {
+                          final esSeleccionada =
+                              _zonaResaltada == entry.key &&
+                              _nombreCapturadorZonaResaltada != null;
+                          final capturadores = entry.value
+                              .map((c) => '${c['username'] ?? 'Jugador'}')
+                              .join(', ');
+                          final esOscuro =
+                              Theme.of(context).brightness == Brightness.dark;
+                          return Material(
+                            color: esSeleccionada
+                                ? (esOscuro
+                                      ? Colors.deepPurple.shade900.withValues(
+                                          alpha: 0.45,
+                                        )
+                                      : Colors.deepPurple.shade50)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey('captured-zone-item-${entry.key}'),
+                              onTap: () {
+                                unawaited(
+                                  AudioService.instance.reproducirSelect(),
+                                );
+                                setState(() {
+                                  if (_zonaResaltada == entry.key &&
+                                      _nombreCapturadorZonaResaltada != null) {
+                                    _zonaResaltada = null;
+                                    _nombreCapturadorZonaResaltada = null;
+                                  } else {
+                                    _zonaResaltada = entry.key;
+                                    _nombreCapturadorZonaResaltada =
+                                        capturadores;
+                                  }
+                                });
+                                _closeSidePanel();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: esSeleccionada
+                                        ? Colors.deepPurple
+                                        : (esOscuro
+                                              ? Colors.white12
+                                              : Colors.black12),
                                   ),
                                 ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  '${entry.value[claimIndex]['username'] ?? 'Jugador'}',
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'Zona ${entry.key + 1} · ${_nombreRegion(widget.tablero.zonas[entry.key].region)}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.my_location_rounded,
+                                          size: 16,
+                                          color: esSeleccionada
+                                              ? Colors.deepPurple
+                                              : (esOscuro
+                                                    ? Colors.white60
+                                                    : Colors.blueGrey),
+                                        ),
+                                      ],
+                                    ),
+                                    for (
+                                      var claimIndex = 0;
+                                      claimIndex < entry.value.length;
+                                      claimIndex++
+                                    )
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 2,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            SizedBox(
+                                              width: 42,
+                                              child: Text(
+                                                claimIndex == 0
+                                                    ? '1.º'
+                                                    : claimIndex == 1
+                                                    ? '2.º'
+                                                    : '3.º+',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                '${entry.value[claimIndex]['username'] ?? 'Jugador'}',
+                                              ),
+                                            ),
+                                            Text(
+                                              '+${((entry.value[claimIndex]['points'] ?? entry.value[claimIndex]['score']) as num?)?.toInt() ?? 0} pts',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                '+${((entry.value[claimIndex]['points'] ?? entry.value[claimIndex]['score']) as num?)?.toInt() ?? 0} pts',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                 ],
               ),
@@ -1657,12 +1747,19 @@ class _JuegoScreenState extends State<JuegoScreen>
     );
   }
 
-  Widget _buildSpectatorBoardOverlay(MultiplayerService service) {
+  Widget _buildSpectatorBoardOverlay(
+    MultiplayerService service,
+    BoxConstraints areaConstraints,
+  ) {
     final targetId = _tableroObservadoPlayerId;
     if (targetId == null) return const SizedBox.shrink();
 
+    final otrosJugadores = (service.room?.players ?? const <MultiplayerPlayer>[])
+        .where((player) => player.id != service.playerId)
+        .toList();
+
     MultiplayerPlayer? targetPlayer;
-    for (final player in service.room?.players ?? const <MultiplayerPlayer>[]) {
+    for (final player in otrosJugadores) {
       if (player.id == targetId) {
         targetPlayer = player;
         break;
@@ -1670,17 +1767,39 @@ class _JuegoScreenState extends State<JuegoScreen>
     }
     if (targetPlayer == null) return const SizedBox.shrink();
 
+    final currentIndex = otrosJugadores.indexWhere((p) => p.id == targetId);
+    final puedeCambiarJugador = otrosJugadores.length > 1;
     final liveValues = service.boardForPlayer(targetId);
     final displayValues = liveValues ?? List<int>.filled(49, 0);
     final boardId = service.room?.boardId ?? widget.tableroSeleccionado ?? 1;
     final esOscuro = Theme.of(context).brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final cardWidth = min(screenWidth - 32.0, 264.0);
+    final areaWidth = areaConstraints.maxWidth;
+    final areaHeight = areaConstraints.maxHeight;
+    final cardWidth = min(areaWidth - 24.0, 268.0);
     final previewSize = cardWidth - 24.0;
+    final estimatedCardHeight = previewSize + (liveValues == null ? 92.0 : 72.0);
+    final maxLeft = max(8.0, areaWidth - cardWidth - 8.0);
+    final maxTop = max(8.0, areaHeight - estimatedCardHeight - 8.0);
+    final defaultPos = Offset(maxLeft, 10.0);
+    final currentPos = Offset(
+      (_posicionVentanaObservador?.dx ?? defaultPos.dx).clamp(8.0, maxLeft),
+      (_posicionVentanaObservador?.dy ?? defaultPos.dy).clamp(8.0, maxTop),
+    );
+
+    void cambiarAlJugadorPorOffset(int delta) {
+      if (!puedeCambiarJugador || currentIndex < 0) return;
+      final nextIndex =
+          (currentIndex + delta + otrosJugadores.length) %
+          otrosJugadores.length;
+      unawaited(AudioService.instance.reproducirSelect());
+      setState(() {
+        _tableroObservadoPlayerId = otrosJugadores[nextIndex].id;
+      });
+    }
 
     return Positioned(
-      top: 10,
-      right: 12,
+      left: currentPos.dx,
+      top: currentPos.dy,
       child: SizedBox(
         width: cardWidth,
         child: Material(
@@ -1701,58 +1820,191 @@ class _JuegoScreenState extends State<JuegoScreen>
                 width: 1.5,
               ),
             ),
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+            padding: const EdgeInsets.fromLTRB(10, 8, 8, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.visibility_rounded,
-                      size: 18,
-                      color: esOscuro
-                          ? Colors.lightBlue.shade200
-                          : Colors.blue.shade700,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            targetPlayer.username,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5,
+                GestureDetector(
+                  key: const ValueKey('spectator-board-drag-handle'),
+                  behavior: HitTestBehavior.opaque,
+                  onPanUpdate: (details) {
+                    setState(() {
+                      _posicionVentanaObservador = Offset(
+                        (currentPos.dx + details.delta.dx).clamp(8.0, maxLeft),
+                        (currentPos.dy + details.delta.dy).clamp(8.0, maxTop),
+                      );
+                    });
+                  },
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.move,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.drag_indicator_rounded,
+                          size: 18,
+                          color: esOscuro
+                              ? Colors.white54
+                              : Colors.blueGrey.shade400,
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: puedeCambiarJugador
+                              ? PopupMenuButton<String>(
+                                  key: const ValueKey(
+                                    'spectator-player-selector',
+                                  ),
+                                  tooltip: 'Cambiar jugador a visualizar',
+                                  padding: EdgeInsets.zero,
+                                  onSelected: (selectedId) {
+                                    unawaited(
+                                      AudioService.instance.reproducirSelect(),
+                                    );
+                                    setState(() {
+                                      _tableroObservadoPlayerId = selectedId;
+                                    });
+                                  },
+                                  itemBuilder: (context) => [
+                                    for (final player in otrosJugadores)
+                                      PopupMenuItem<String>(
+                                        key: ValueKey(
+                                          'spectator-menu-player-${player.id}',
+                                        ),
+                                        value: player.id,
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              player.id == targetId
+                                                  ? Icons.visibility
+                                                  : Icons.person_outline,
+                                              size: 18,
+                                              color: player.id == targetId
+                                                  ? Colors.blue.shade700
+                                                  : null,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                player.username,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontWeight:
+                                                      player.id == targetId
+                                                      ? FontWeight.bold
+                                                      : FontWeight.normal,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              '${player.score} pts',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              targetPlayer.username,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.arrow_drop_down_rounded,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        '${targetPlayer.score} pts · En vivo',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: esOscuro
+                                              ? Colors.white70
+                                              : Colors.blueGrey.shade700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      targetPlayer.username,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${targetPlayer.score} pts · En vivo',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: esOscuro
+                                            ? Colors.white70
+                                            : Colors.blueGrey.shade700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                        if (puedeCambiarJugador) ...[
+                          IconButton(
+                            key: const ValueKey('spectator-prev-player-button'),
+                            tooltip: 'Jugador anterior',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
                             ),
+                            onPressed: () => cambiarAlJugadorPorOffset(-1),
+                            icon: const Icon(Icons.chevron_left, size: 19),
                           ),
-                          Text(
-                            '${targetPlayer.score} pts · En vivo',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: esOscuro
-                                  ? Colors.white70
-                                  : Colors.blueGrey.shade700,
+                          IconButton(
+                            key: const ValueKey('spectator-next-player-button'),
+                            tooltip: 'Siguiente jugador',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
                             ),
+                            onPressed: () => cambiarAlJugadorPorOffset(1),
+                            icon: const Icon(Icons.chevron_right, size: 19),
                           ),
                         ],
-                      ),
+                        IconButton(
+                          key: const ValueKey('close-spectator-board-button'),
+                          tooltip: 'Cerrar vista de tablero',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 30,
+                            minHeight: 30,
+                          ),
+                          onPressed: _cerrarTableroObservado,
+                          icon: const Icon(Icons.close, size: 19),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      key: const ValueKey('close-spectator-board-button'),
-                      tooltip: 'Cerrar vista de tablero',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      onPressed: _cerrarTableroObservado,
-                      icon: const Icon(Icons.close, size: 19),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 6),
                 SizedBox.square(
@@ -1884,9 +2136,10 @@ class _JuegoScreenState extends State<JuegoScreen>
       ),
       body: AppBackground(
         child: SafeArea(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
+          child: LayoutBuilder(
+            builder: (context, areaConstraints) => Stack(
+              clipBehavior: Clip.none,
+              children: [
             Column(
               children: [
                 if (esperandoConexion)
@@ -2308,6 +2561,111 @@ class _JuegoScreenState extends State<JuegoScreen>
                                     ),
                                   ),
                                 ),
+                                if (_zonaResaltada != null &&
+                                    _nombreCapturadorZonaResaltada != null &&
+                                    _zonaResaltada! >= 0 &&
+                                    _zonaResaltada! <
+                                        widget.tablero.zonas.length)
+                                  Builder(
+                                    builder: (context) {
+                                      final zona =
+                                          widget.tablero.zonas[_zonaResaltada!];
+                                      var sumRow = 0.0;
+                                      var sumCol = 0.0;
+                                      for (final pos in zona.posiciones) {
+                                        sumRow += pos[0];
+                                        sumCol += pos[1];
+                                      }
+                                      final count = max(
+                                        1,
+                                        zona.posiciones.length,
+                                      );
+                                      final relX =
+                                          (((sumCol / count) + 0.5) / 7.0)
+                                              .clamp(0.22, 0.78);
+                                      final relY =
+                                          (((sumRow / count) + 0.5) / 7.0)
+                                              .clamp(0.14, 0.86);
+                                      final innerSide = max(
+                                        120.0,
+                                        boardSide - 28.0,
+                                      );
+                                      return Positioned(
+                                        left: max(
+                                          4.0,
+                                          (relX * innerSide) - 72.0,
+                                        ),
+                                        top: max(
+                                          4.0,
+                                          (relY * innerSide) - 18.0,
+                                        ),
+                                        child: Material(
+                                          key: ValueKey(
+                                            'captured-zone-board-label-$_zonaResaltada',
+                                          ),
+                                          elevation: 6,
+                                          color: Colors.deepPurple.shade700,
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
+                                            onTap: () {
+                                              setState(() {
+                                                _zonaResaltada = null;
+                                                _nombreCapturadorZonaResaltada =
+                                                    null;
+                                              });
+                                            },
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 5,
+                                                  ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const Icon(
+                                                    Icons.flag_rounded,
+                                                    color: Colors.amberAccent,
+                                                    size: 14,
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          maxWidth: 150,
+                                                        ),
+                                                    child: Text(
+                                                      'Zona ${_zonaResaltada! + 1} · $_nombreCapturadorZonaResaltada',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  const Icon(
+                                                    Icons.close,
+                                                    color: Colors.white70,
+                                                    size: 13,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
                               ],
                             ),
                           ),
@@ -2318,7 +2676,40 @@ class _JuegoScreenState extends State<JuegoScreen>
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16.0),
-                  child: Row(
+                  child: partidaFinalizada
+                      ? SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton.icon(
+                            key: const ValueKey('reopen-endgame-dialog-button'),
+                            onPressed: () {
+                              unawaited(
+                                AudioService.instance.reproducirSelect(),
+                              );
+                              if (service != null) {
+                                _mostrarResultadoMultijugador();
+                              } else {
+                                _mostrarDialogoResultadoIndividual();
+                              }
+                            },
+                            icon: const Icon(Icons.emoji_events_rounded),
+                            label: const Text(
+                              'Menú de partida finalizada',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.amber.shade700,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        )
+                      : Row(
                     children: [
                       Expanded(
                         child: SizedBox(
@@ -2526,8 +2917,9 @@ class _JuegoScreenState extends State<JuegoScreen>
               ),
             ),
             if (service != null && _tableroObservadoPlayerId != null)
-              _buildSpectatorBoardOverlay(service),
+              _buildSpectatorBoardOverlay(service, areaConstraints),
           ],
+        ),
         ),
         ),
       ),
@@ -2665,7 +3057,7 @@ class _FinalBoardsDialogState extends State<_FinalBoardsDialog> {
         if (_selectedPlayerId != null)
           TextButton(
             onPressed: () => setState(() => _selectedPlayerId = null),
-            child: const Text('Volver a los tableros'),
+            child: const Text('Volver'),
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

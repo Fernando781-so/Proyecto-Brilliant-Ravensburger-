@@ -1239,7 +1239,7 @@ void main() {
       findsNothing,
     );
 
-    await tester.tap(find.text('Volver a los tableros'));
+    await tester.tap(find.text('Volver'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('final-board-player-second')),
@@ -2715,6 +2715,194 @@ void main() {
           await tester.pumpAndSettle();
         },
       );
+    },
+  );
+
+  testWidgets(
+    'ventana de tablero ajeno es movible, cambia de jugador internamente y zonas capturadas resaltan con nombre en el tablero',
+    (tester) async {
+      _configurarSuperficie(tester);
+      final service = _FakeMultiplayerService(
+        room: const MultiplayerRoom(
+          code: 'MOVE01',
+          hostId: 'p1',
+          capacity: 3,
+          boardId: 1,
+          targetPoints: 26,
+          status: 'playing',
+          players: [
+            MultiplayerPlayer(
+              id: 'p1',
+              username: 'Ana',
+              ready: true,
+              connected: true,
+              score: 12,
+              finished: false,
+              setupComplete: true,
+            ),
+            MultiplayerPlayer(
+              id: 'p2',
+              username: 'ray',
+              ready: true,
+              connected: true,
+              score: 10,
+              finished: false,
+              setupComplete: true,
+            ),
+            MultiplayerPlayer(
+              id: 'p3',
+              username: 'simon',
+              ready: true,
+              connected: true,
+              score: 8,
+              finished: false,
+              setupComplete: true,
+            ),
+          ],
+        ),
+        game: MultiplayerGameState(
+          turn: 2,
+          dice: const [4, 6],
+          phase: 'playing',
+          setupCompletePlayerIds: const {'p1', 'p2', 'p3'},
+          completedPlayerIds: const {},
+          zoneClaims: const {
+            2: [
+              {'playerId': 'p2', 'username': 'ray', 'points': 4},
+            ],
+          },
+          winnerId: null,
+          playerBoards: {
+            'p2': List<int>.filled(49, 0)..[0] = 6,
+            'p3': List<int>.filled(49, 0)..[0] = 3,
+          },
+        ),
+      )..playerId = 'p1';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JuegoScreen(tablero: crearTablero(1), multiplayer: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Abrir panel de jugadores y presionar la zona capturada (Zona 3 · ray)
+      await tester.tap(find.byKey(const ValueKey('drawer-tab-players')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('captured-zone-item-2')),
+      );
+      await tester.tap(find.byKey(const ValueKey('captured-zone-item-2')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('captured-zone-board-label-2')),
+        findsOneWidget,
+      );
+      expect(find.text('Zona 3 · ray'), findsOneWidget);
+
+      // Volver a abrir jugadores y abrir vista de tablero de ray
+      await tester.tap(find.byKey(const ValueKey('drawer-tab-players')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('view-player-board-p2')));
+      await tester.pumpAndSettle();
+
+      final cardFinder = find.byKey(const ValueKey('spectator-board-card'));
+      final posInicial = tester.getTopLeft(cardFinder);
+
+      // Mover la ventana arrastrando el encabezado
+      await tester.drag(
+        find.byKey(const ValueKey('spectator-board-drag-handle')),
+        const Offset(-140, 120),
+      );
+      await tester.pumpAndSettle();
+      final posMovida = tester.getTopLeft(cardFinder);
+      expect(posMovida.dx, lessThan(posInicial.dx - 50));
+      expect(posMovida.dy, greaterThan(posInicial.dy + 50));
+
+      // Cambiar a otro jugador directamente desde la ventana (simon)
+      await tester.tap(
+        find.byKey(const ValueKey('spectator-next-player-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('spectator-board-player-p3')),
+        findsOneWidget,
+      );
+      // Mantiene la posición movida al cambiar de jugador
+      expect(tester.getTopLeft(cardFinder), posMovida);
+    },
+  );
+
+  testWidgets(
+    'al volver al tablero desde fin de partida muestra botón para regresar a Partida finalizada',
+    (tester) async {
+      _configurarSuperficie(tester);
+      final service = _FakeMultiplayerService(
+        room: const MultiplayerRoom(
+          code: 'END01',
+          hostId: 'p1',
+          capacity: 2,
+          boardId: 1,
+          targetPoints: 26,
+          status: 'finished',
+          players: [
+            MultiplayerPlayer(
+              id: 'p1',
+              username: 'ray',
+              ready: true,
+              connected: true,
+              score: 31,
+              finished: true,
+              setupComplete: true,
+            ),
+            MultiplayerPlayer(
+              id: 'p2',
+              username: 'simon',
+              ready: true,
+              connected: true,
+              score: 18,
+              finished: true,
+              setupComplete: true,
+            ),
+          ],
+        ),
+        game: MultiplayerGameState(
+          turn: 12,
+          dice: const [6, 5],
+          phase: 'playing',
+          setupCompletePlayerIds: const {'p1', 'p2'},
+          completedPlayerIds: const {'p1', 'p2'},
+          zoneClaims: const {},
+          winnerId: 'p1',
+          playerBoards: {
+            'p1': List<int>.filled(49, 1),
+            'p2': List<int>.filled(49, 2),
+          },
+        ),
+      )..playerId = 'p1';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JuegoScreen(tablero: crearTablero(1), multiplayer: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Diálogo inicial de Partida finalizada
+      expect(find.text('¡Partida finalizada!'), findsOneWidget);
+      await tester.tap(find.text('Volver al tablero'));
+      await tester.pumpAndSettle();
+      expect(find.text('¡Partida finalizada!'), findsNothing);
+
+      // Botón en pantalla del tablero permite volver al menú de Partida finalizada
+      final reopenButton = find.byKey(
+        const ValueKey('reopen-endgame-dialog-button'),
+      );
+      expect(reopenButton, findsOneWidget);
+      await tester.tap(reopenButton);
+      await tester.pumpAndSettle();
+      expect(find.text('¡Partida finalizada!'), findsOneWidget);
     },
   );
 }
