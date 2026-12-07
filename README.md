@@ -1,6 +1,6 @@
 Bienvenido a este repositorio, aqui veras las actualizaciones, archivos y descagables referentes a este proyecto.
 
-Si quieres probar el juego dirigete al apartado de "Realeases" para ver el contenido para descargar.
+Si quieres probar el juego, dirigete al apartado de "Realeases" para ver el contenido para descargar.
 
 Que contiene:
 -Juego sin conexion.
